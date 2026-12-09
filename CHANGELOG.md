@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.7.8] - 2026-12-09
+
+### 修复 / Fixed
+
+- **CLI 在网关进程之外取密钥不再崩**：Hermes 1.0.0 的 `agent.secret_scope.get_secret`
+  依赖只在网关进程里存在的 `hermes_scope` 模块，在网关之外跑 CLI（`status` / `verify` /
+  studio）时会抛 `ModuleNotFoundError`，把整条命令带崩（升级 1.0.0 后实测复现）。
+  现在取密钥失败即退回环境变量，命令正常继续。
+
+### 新增 / Added
+
+- **测试**：`tests/test_config.py` 覆盖取密钥失败退回环境变量的降级路径。
+
 ## [0.7.7] - 2026-12-09
 
 ### 修复 / Fixed

@@ -28,11 +28,21 @@ def hermes_home() -> Path:
 
 
 def _get_secret(name: str) -> str:
+    """Read a secret from Hermes's scoped secret store, falling back to the env.
+
+    Hermes 1.0.0's ``agent.secret_scope.get_secret`` needs the ``hermes_scope``
+    module, which only exists inside a running gateway process.  Outside it (the
+    CLI: ``status`` / ``verify`` / studio) the call raises, so degrade to the
+    environment variable instead of crashing the command.
+    """
     try:
         from agent.secret_scope import get_secret  # type: ignore[import-not-found]
     except ImportError:
         return os.environ.get(name, "")
-    return get_secret(name, "") or ""
+    try:
+        return get_secret(name, "") or ""
+    except Exception:
+        return os.environ.get(name, "")
 
 
 def _config_path(home: Path | None = None) -> Path:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -211,6 +212,30 @@ class TestFeishuAppId:
         cfg = _make_config({})
         with patch.dict(os.environ, {}, clear=True):
             assert cfg.feishu_app_id == ""
+
+    def test_secret_scope_failure_falls_back_to_env(self, monkeypatch) -> None:
+        """Hermes 1.0.0 的 secret_scope 依赖只在网关进程里存在的 hermes_scope 模块。
+
+        CLI（status / verify / studio）在网关之外跑，此时取密钥会抛异常 —— 必须退回
+        环境变量，而不是把整条命令带崩。
+        """
+        import types
+
+        import hermes_fry_cards.config as config_mod
+
+        agent_mod = types.ModuleType("agent")
+        scope_mod = types.ModuleType("agent.secret_scope")
+
+        def _boom(name: str, default: str = "") -> str:
+            raise ModuleNotFoundError("No module named 'hermes_scope'")
+
+        scope_mod.get_secret = _boom  # type: ignore[attr-defined]
+        agent_mod.secret_scope = scope_mod  # type: ignore[attr-defined]
+        monkeypatch.setitem(sys.modules, "agent", agent_mod)
+        monkeypatch.setitem(sys.modules, "agent.secret_scope", scope_mod)
+
+        with patch.dict(os.environ, {"FEISHU_APP_ID": "env_id"}, clear=True):
+            assert config_mod._get_secret("FEISHU_APP_ID") == "env_id"
 
 
 class TestFeishuBaseURL:
