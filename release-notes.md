@@ -1,3 +1,18 @@
+## 🍟 hermes-fry-cards v0.7.8
+
+> 0.7.7 上线后在 arch 上实机跑 `fry-cards status` 时发现一个崩溃：Hermes 1.0.0 的 `agent.secret_scope` 依赖只在网关进程里存在的模块，网关之外跑 CLI 会直接炸掉整条命令。本版修掉它。
+
+### 🛠 CLI 取密钥不再被 1.0.0 带崩
+
+Hermes 1.0.0 的 `agent.secret_scope.get_secret` 依赖一个只在网关进程里存在的 `hermes_scope` 模块。在网关之外跑 CLI（`fry-cards status` / `verify` / studio）时它会抛 `ModuleNotFoundError`，把整条命令带崩（升级 1.0.0 后实测复现，`status` 走到「Feishu credentials」那行就炸）。现在取密钥失败即退回环境变量，命令正常继续。
+
+### ✅ 验证
+
+- 全量 **1327 passed**，新增 CLI 取密钥降级路径的用例
+- ruff / mypy 与基线**逐条比对零新增**
+
+---
+
 ## 🍟 hermes-fry-cards v0.7.7
 
 > Hermes 1.0.0 把飞书适配器搬出了 core，官方 feishu 插件自带的 clarify 卡片只给编号按钮。本版让 1.0.0 **继续用 fry 版卡片**（多选勾选 + 卡内输入框 + 点击 toast），同时把 1.0.0 的授权口径原样接进来：谁能点、谁能答、什么时候退卡，一样都不松。
@@ -55,4 +70,4 @@ hermes gateway restart
 
 完整明细见 [CHANGELOG.md](https://github.com/techysy/hermes-fry-cards/blob/main/CHANGELOG.md)。
 
-**Full Changelog**: [v0.7.6...v0.7.7](https://github.com/techysy/hermes-fry-cards/compare/v0.7.6...v0.7.7)
+**Full Changelog**: [v0.7.6...v0.7.8](https://github.com/techysy/hermes-fry-cards/compare/v0.7.6...v0.7.8)
