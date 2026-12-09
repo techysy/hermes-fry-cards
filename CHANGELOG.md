@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [Unreleased]
+## [0.7.7] - 2026-12-09
 
 ### 修复 / Fixed
 
@@ -16,11 +16,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `plugin-catalog/feishu.yaml`，`subdir: feishu`），插件装进 `$HERMES_HOME/plugins/feishu/`。
   - clarify 补丁的落点扩展为「core 内置布局 `<hermes-agent>/plugins/platforms/feishu/adapter.py`
     → 官方插件布局 `$HERMES_HOME/plugins/feishu/adapter.py`」，旧布局照旧优先。
-  - 官方 feishu 插件 2.x 自带 clarify 卡片实现（`adapter_choice_cards.py` 的
-    `FeishuChoiceCardsMixin.send_clarify`，编号按钮 + 「其他」+ 多选提示），且点击由
-    `cards/authz.py` 的 `validate_card_action` / `is_operator_authorized` 授权。补丁改为
-    **识别到上游实现就不再安装**（原先只在 `adapter.py` 里找 `def send_clarify`，会漏判
-    拆到 `adapter_choice_cards.py` 的那一份，两套实现互相覆盖）。旧版 Hermes 行为不变。
+  - **1.0.0 上保留 fry 版 clarify 卡片**：官方 feishu 插件 2.x 自带 clarify 实现
+    （`adapter_choice_cards.py` 的 `FeishuChoiceCardsMixin.send_clarify`，编号按钮 + 「其他」），
+    但 fry 版的多选勾选 + 卡内输入框 + 点击 toast 更好用，补丁照旧安装，运行时把上游实现
+    盖掉（`cls.send_clarify`）。为了让「保留 fry 版」不削弱上游的口径，补丁按 1.0.0 的规矩走：
+    - 点击者校验改用插件自己的 `cards/authz.py::validate_card_action`（注入块把适配器模块
+      里的这个名字交给补丁）；旧版 Hermes 没有它，仍走适配器自带的
+      `_is_interactive_operator_authorized`。helper 缺失时**不** fail-closed（那会把每一次
+      合法点击都拒掉）。
+    - 保留 1.0.0 的「只有提问对象（或管理员）能回答」规则
+      （`gateway.approval_actor.clarify_refusal` / `refusal_text`），被拒时只给点击者一个
+      toast，卡片内容不改。
+    - 接管 1.0.0 的退卡钩子 `retire_clarify_card`：提问超时 / 文字作答 / 被散文取代 / 会话
+      重置时，按钮消失、卡片变灰（上游实现的语义，fry 版自己退）。
+    - 所有 clarify 点击都由补丁接管（含已落定/已退卡的迟到点击），避免 1.0.0 的路由拿它
+      自己的空状态把卡片改写成「已过期」，盖掉 fry 版的落定结果。
   - 官方插件的审批点击不再走 `_allow_group_message` 群准入门（改由 `validate_card_action` +
     `approval_refusal` 判定），`_is_interactive_operator_authorized` 这个复核 helper 随之消失。
     补丁若照旧接管，会因复核 helper 缺失而 fail-closed，**把每一次合法审批点击都拒掉**。
@@ -28,6 +38,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **中断钩子在 `was_interrupted` 变量消失后的兜底**：Hermes 1.0.0 的排队续轮分支不再绑定
   `was_interrupted` 局部变量（改成内联读 `result.get("interrupted")`），钩子改从 `result`
   兜底判定是否被打断；`result` 不是 dict 时按「未打断」处理，不再让整个钩子抛错。
+- **多选 clarify 的答案回传格式**：多选提交原来回传 `"A, B"` 拼接串，clarify tool 的
+  `_clean_answer` 会把它读成**一个**答案；现按上游契约回传 JSON 数组
+  （`["A", "B"]`），模型收到的是两个选项。卡片上仍显示 `A、B` 的可读文本。
 
 ### 新增 / Added
 
@@ -35,7 +48,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   覆盖全部注入锚点、每个 marker 只装一次、产物是合法 Python、重复安装幂等、卸载还原、
   cron 钩子落点，以及 `was_interrupted` 消失后的兜底判定；
   `tests/test_feishu_plugin_layout.py` 覆盖两种适配器形态下的补丁启用条件
-  （原生 clarify 识别、审批复核 helper 的有无、路径解析、缺 helper 时不接管审批处理器）。
+  （上游原生 clarify 仍照装、审批复核 helper 的有无、路径解析、缺 helper 时不接管审批
+  处理器、注入块把 `validate_card_action` 交给补丁）；
+  `tests/test_clarify_buttons.py` 新增 1.0.0 口径的用例：插件点击校验放行/拒绝、
+  「只有提问对象能回答」的 toast 拒绝、退卡去按钮、多选答案的 JSON 数组。
 
 ## [0.7.6] - 2026-11-27
 
