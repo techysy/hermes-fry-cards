@@ -9,6 +9,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 修复 / Fixed
+
+- **Hermes 1.0.0 适配（飞书平台插件已从 core 迁出）**：Hermes 1.0.0 起 feishu 适配器不再由
+  core 自带，改由官方插件仓 `hermes-official-plugins` 的 `feishu/` 子目录提供（catalog 条目
+  `plugin-catalog/feishu.yaml`，`subdir: feishu`），插件装进 `$HERMES_HOME/plugins/feishu/`。
+  - clarify 补丁的落点扩展为「core 内置布局 `<hermes-agent>/plugins/platforms/feishu/adapter.py`
+    → 官方插件布局 `$HERMES_HOME/plugins/feishu/adapter.py`」，旧布局照旧优先。
+  - 官方 feishu 插件 2.x 自带 clarify 卡片实现（`adapter_choice_cards.py` 的
+    `FeishuChoiceCardsMixin.send_clarify`，编号按钮 + 「其他」+ 多选提示），且点击由
+    `cards/authz.py` 的 `validate_card_action` / `is_operator_authorized` 授权。补丁改为
+    **识别到上游实现就不再安装**（原先只在 `adapter.py` 里找 `def send_clarify`，会漏判
+    拆到 `adapter_choice_cards.py` 的那一份，两套实现互相覆盖）。旧版 Hermes 行为不变。
+  - 官方插件的审批点击不再走 `_allow_group_message` 群准入门（改由 `validate_card_action` +
+    `approval_refusal` 判定），`_is_interactive_operator_authorized` 这个复核 helper 随之消失。
+    补丁若照旧接管，会因复核 helper 缺失而 fail-closed，**把每一次合法审批点击都拒掉**。
+    现在只在旧门仍在时才接管审批处理器；缺 helper 时保持上游实现不动。
+- **中断钩子在 `was_interrupted` 变量消失后的兜底**：Hermes 1.0.0 的排队续轮分支不再绑定
+  `was_interrupted` 局部变量（改成内联读 `result.get("interrupted")`），钩子改从 `result`
+  兜底判定是否被打断；`result` 不是 dict 时按「未打断」处理，不再让整个钩子抛错。
+
+### 新增 / Added
+
+- **测试**：`tests/test_patcher_real_v100.py` 跑真实 Hermes v1.0.0 源码（固定 tag 拉取），
+  覆盖全部注入锚点、每个 marker 只装一次、产物是合法 Python、重复安装幂等、卸载还原、
+  cron 钩子落点，以及 `was_interrupted` 消失后的兜底判定；
+  `tests/test_feishu_plugin_layout.py` 覆盖两种适配器形态下的补丁启用条件
+  （原生 clarify 识别、审批复核 helper 的有无、路径解析、缺 helper 时不接管审批处理器）。
+
 ## [0.7.6] - 2026-11-27
 
 ### 新增 / Added

@@ -254,7 +254,14 @@ def _cmd_status() -> int:
 
     clarify_patcher = _get_clarify_patcher()
     if clarify_patcher is not None:
-        print(f"Clarify button hook: {'installed' if clarify_patcher.is_patched() else 'not installed'}")
+        patched = clarify_patcher.is_patched()
+        print(f"Clarify button hook: {'installed' if patched else 'not installed'}")
+        native = clarify_patcher.native_clarify_modules()
+        if native:
+            print(
+                f"  (Hermes ships its own clarify implementation: {', '.join(native)}"
+                " — the fry card overrides it at runtime)"
+            )
 
     # Match the Hermes gateway launcher, which loads profile credentials from
     # ``$HERMES_HOME/.env`` before constructing adapters.  A bare plugin CLI

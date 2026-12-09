@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
+import sys
 import threading
 import time
+import types
 from types import SimpleNamespace
 
 import pytest
@@ -173,13 +177,18 @@ class TestClickHandling:
             action_value={"hermes_clarify_action": "toggle", "clarify_id": "t-multi", "idx": 2},
             loop=None,
         )
-        inst._hl_handle_clarify(
+        resp = inst._hl_handle_clarify(
             event=_event(),
             action_value={"hermes_clarify_action": "submit", "clarify_id": "t-multi"},
             loop=None,
         )
         t.join(timeout=10)
-        assert box.get("r") == "X, Z"
+        # 多选答案按 JSON 数组回传（clarify tool 的 _clean_answer 解析回列表），
+        # 拼接字符串会被读成一个答案。
+        assert json.loads(box.get("r")) == ["X", "Z"]
+        # 卡片上仍然显示可读的选项文本
+        assert resp is not None and resp.card is not None
+        assert "X、Z" in resp.card.data["elements"][0]["content"]
 
     def test_other_flips_to_text_capture(self):
         inst = FakeAdapter()
@@ -509,3 +518,127 @@ class TestApprovalFeedback:
 
         assert Stub()._allow_group_message(SimpleNamespace(open_id="ou", user_id="")) is False
         assert len(calls) == 1
+
+
+# ---------------------------------------------------------------------------
+# Hermes 1.0.0: the plugin's own click gate, the requester-only rule, retire
+# ---------------------------------------------------------------------------
+
+def _validate_ok(adapter, *, event, state, label, ident):
+    """Stands in for the plugin's ``cards/authz.validate_card_action``."""
+    return ("ou_boss", "oc_test", "tester", "u_boss", "on_boss")
+
+
+def _validate_denied(adapter, *, event, state, label, ident):
+    return None
+
+
+class _GatedAdapter(FakeAdapter):
+    """Adapter shaped like the 1.0.0 official plugin (its own click gate)."""
+
+    _hl_validate_card_action = staticmethod(_validate_ok)
+
+
+class _DeniedAdapter(_GatedAdapter):
+    _hl_validate_card_action = staticmethod(_validate_denied)
+
+
+class TestPluginGates:
+    def test_plugin_gate_allows_the_click(self):
+        inst = _GatedAdapter()
+        _register("g-ok", ["A"])
+        box: dict = {}
+        t = _wait_in_thread("g-ok", box)
+
+        inst._hl_handle_clarify(
+            event=_event(),
+            action_value={"hermes_clarify_action": "choose", "clarify_id": "g-ok", "idx": 0},
+            loop=None,
+        )
+        t.join(timeout=10)
+        assert box.get("r") == "A"
+
+    def test_plugin_gate_blocks_the_click(self):
+        inst = _DeniedAdapter()
+        _register("g-no", ["A"])
+        resp = inst._hl_handle_clarify(
+            event=_event(),
+            action_value={"hermes_clarify_action": "choose", "clarify_id": "g-no", "idx": 0},
+            loop=None,
+        )
+        assert "g-no" in clarify._CLARIFY_STATE, "未授权点击不得落定答案"
+        assert getattr(resp, "card", None) is None
+
+    def test_requester_refusal_is_reported_as_toast(self, monkeypatch):
+        """1.0.0 的「只有提问对象（或管理员）能回答」规则必须保留。"""
+        gateway_pkg = types.ModuleType("gateway")
+        gateway_pkg.__path__ = []  # type: ignore[attr-defined]
+        actor = types.ModuleType("gateway.approval_actor")
+        actor.clarify_refusal = lambda clarify_id, actor_id, **kw: "someone-else"  # type: ignore[attr-defined]
+        actor.refusal_text = lambda requester: f"{requester} 不能回答这个问题"  # type: ignore[attr-defined]
+        monkeypatch.setitem(sys.modules, "gateway", gateway_pkg)
+        monkeypatch.setitem(sys.modules, "gateway.approval_actor", actor)
+
+        inst = FakeAdapter()
+        _register("g-req", ["A"])
+        resp = inst._hl_handle_clarify(
+            event=_event(),
+            action_value={"hermes_clarify_action": "choose", "clarify_id": "g-req", "idx": 0},
+            loop=None,
+        )
+        assert resp is not None and resp.toast is not None
+        assert resp.toast.type == "warning"
+        assert "不能回答" in resp.toast.content
+        assert getattr(resp, "card", None) is None, "卡片内容不得被改写"
+        assert "g-req" in clarify._CLARIFY_STATE
+
+
+class TestRetire:
+    def test_retire_drops_the_buttons(self):
+        """1.0.0 在提问结束（超时/文字作答/被打断）时退卡，按钮必须消失。"""
+
+        class _Client:
+            class _Im:
+                class _V1:
+                    class _Message:
+                        def __init__(self, sink):
+                            self._sink = sink
+
+                        def patch(self, request):
+                            self._sink.append(request)
+                            return SimpleNamespace(success=lambda: True)
+
+                    message = None
+
+                v1 = None
+
+            def __init__(self):
+                self.patched: list = []
+                self.im = _Client._Im()
+                self.im.v1 = _Client._Im._V1()
+                self.im.v1.message = _Client._Im._V1._Message(self.patched)
+
+        client = _Client()
+
+        class _Adapter(FakeAdapter):
+            _client = client
+
+        inst = _Adapter()
+        _register("r-1", ["A"])
+        clarify._CLARIFY_STATE["r-1"]["message_id"] = "om_1"
+
+        asyncio.run(clarify.retire_clarify_card(inst, "r-1", "⏳ 已超时"))
+
+        assert "r-1" not in clarify._CLARIFY_STATE
+        assert len(client.patched) == 1
+        request = client.patched[0]
+        assert request.message_id == "om_1"
+        card = json.loads(request.request_body.content)
+        assert card["header"]["template"] == "grey"
+        assert not [
+            e for e in card["elements"] if e.get("tag") == "action"
+        ], "退卡后不得残留按钮"
+
+    def test_retire_without_state_is_noop(self):
+        inst = FakeAdapter()
+        asyncio.run(clarify.retire_clarify_card(inst, "ghost", "expired"))  # no raise

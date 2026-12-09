@@ -924,7 +924,13 @@ def _interrupt_hook(indent: str) -> str:
             "        )",
             "        _lark_was_interrupted = locals().get('was_interrupted')",
             "        if _lark_was_interrupted is None:",
-            "            _lark_was_interrupted = bool(locals().get('result', {}).get('interrupted'))",
+            # Hermes 1.0.0 删掉了 was_interrupted 变量（改成内联 result.get('interrupted')），
+            # 这里从 result 兜底；result 不是 dict 时按「未打断」处理，不让钩子整体炸掉。
+            "            _lark_result = locals().get('result')",
+            "            _lark_was_interrupted = (",
+            "                bool(_lark_result.get('interrupted'))",
+            "                if isinstance(_lark_result, dict) else False",
+            "            )",
             "        _lark_event_message_id = locals().get('event_message_id')",
             "        if not _lark_event_message_id and locals().get('turn_ctx') is not None:",
             "            _lark_event_message_id = turn_ctx.event_message_id",
@@ -2189,6 +2195,8 @@ try:  # hermes-fry-cards: clarify option buttons for Feishu
         SendResult=SendResult,
         CallBackCard=CallBackCard,
         P2CardActionTriggerResponse=P2CardActionTriggerResponse,
+        # Hermes 1.0.0 的官方 feishu 插件自带点击者校验 (cards/authz.py); 旧版没有这个名字。
+        ValidateCardAction=globals().get("validate_card_action"),
     )
 except Exception:  # pragma: no cover - never break the adapter import
     import logging as _hl_logging
@@ -2200,16 +2208,55 @@ except Exception:  # pragma: no cover - never break the adapter import
 """
 
 
+def _feishu_adapter_candidates() -> list[Path]:
+    """候选飞书 adapter 路径（按优先级去重）。
+
+    - ``<hermes-agent>/plugins/platforms/feishu/adapter.py`` —— Hermes ≤ 0.23.x 的 core 内置布局。
+    - ``$HERMES_HOME/plugins/feishu/adapter.py`` —— Hermes 1.0.0 起的官方插件布局：catalog 条目
+      ``plugin-catalog/feishu.yaml`` 指向 ``hermes-official-plugins`` 仓的 ``feishu/`` 子目录，
+      插件装进 ``$HERMES_HOME/plugins/<name>/``（``plugins/plugin_loader.py`` 的
+      ``user_plugins_dir()``）；core 自 1.0.0 起不再自带 feishu 适配器。
+    - 进程级 home（``get_process_hermes_home``）也算一份：插件是装在进程 home 里的，而
+      ``hermes_home()`` 在 profile 作用域下会指向被绑定的 profile home。
+    """
+    rel_core = Path("plugins") / "platforms" / "feishu" / "adapter.py"
+    rel_plugin = Path("plugins") / "feishu" / "adapter.py"
+    candidates: list[Path] = []
+    seen: set[Path] = set()
+    ordered = [
+        *(root / rel_core for root in _code_roots()),
+        hermes_home() / rel_plugin,
+        *_process_home_candidates(),
+        *(root / rel_plugin for root in _code_roots()),
+    ]
+    for candidate in ordered:
+        if candidate not in seen:
+            seen.add(candidate)
+            candidates.append(candidate)
+    return candidates
+
+
+def _process_home_candidates() -> list[Path]:
+    """进程级 home 的 ``plugins/feishu/adapter.py`` 候选（profile 作用域下也能找到插件）."""
+    homes: list[Path] = []
+    try:
+        from hermes_constants import get_process_hermes_home  # type: ignore[import-not-found]
+
+        homes.append(Path(get_process_hermes_home()))
+    except Exception:
+        _logger.debug("process hermes home lookup failed", exc_info=True)
+    return [home / "plugins" / "feishu" / "adapter.py" for home in homes]
+
+
 def _default_feishu_adapter_path() -> Path:
-    """Locate plugins/platforms/feishu/adapter.py under known Hermes roots."""
-    rel = Path("plugins") / "platforms" / "feishu" / "adapter.py"
-    for root in _code_roots():
-        candidate = root / rel
+    """Locate the Feishu adapter (core-bundled layout or the 1.0.0 official-plugin layout)."""
+    candidates = _feishu_adapter_candidates()
+    for candidate in candidates:
         if candidate.is_file():
             return candidate
-    tried = ", ".join(str(r) for r in _code_roots())
+    tried = ", ".join(str(c) for c in candidates)
     raise PatcherError(
-        f"Feishu adapter not found: {rel} (tried: {tried}). "
+        f"Feishu adapter not found (tried: {tried}). "
         f"Set HERMES_HOME to the dir containing hermes-agent/ and rerun."
     )
 
@@ -2231,27 +2278,82 @@ class ClarifyPatcher:
     def is_patched(self) -> bool:
         return MK_CLARIFY_CARD in self.adapter_path.read_text(encoding="utf-8")
 
+    def _package_files(self) -> list[Path]:
+        """飞书插件包内的模块文件（adapter.py 及其同目录兄弟模块）."""
+        try:
+            return sorted(p for p in self.adapter_path.parent.glob("*.py") if p.is_file())
+        except OSError:
+            return [self.adapter_path]
+
+    def native_clarify_modules(self) -> list[str]:
+        """自带 ``send_clarify`` 实现的上游模块名（空列表 = 上游没有）。
+
+        Hermes 1.0.0 起 feishu 适配器是独立官方插件，其 clarify 卡片实现在
+        ``adapter_choice_cards.py`` 的 ``FeishuChoiceCardsMixin.send_clarify``（不在
+        ``adapter.py``），所以只扫 adapter.py 会漏判。
+
+        上游自带实现时插件仍然装：fry 的卡片（多选勾选 + 卡内输入框）比上游的
+        编号按钮更好用，补丁在运行时把上游实现盖掉（``cls.send_clarify``），并按
+        上游的口径做点击者校验与退卡。
+        """
+        found: list[str] = []
+        for path in self._package_files():
+            try:
+                text = path.read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                continue
+            if re.search(r"^[ \t]*(async[ \t]+)?def[ \t]+send_clarify\b", text, re.M):
+                found.append(path.name)
+        return found
+
+    def _method_source(self, name: str) -> str:
+        """取适配器里某个方法的源码片段（找不到返回空串）."""
+        try:
+            content = self.adapter_path.read_text(encoding="utf-8")
+            tree = ast.parse(content)
+        except (OSError, SyntaxError):
+            return ""
+        lines = content.splitlines()
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name:
+                start = max(node.lineno - 1, 0)
+                end = node.end_lineno or node.lineno
+                return "\n".join(lines[start:end])
+        return ""
+
+    def approval_gate_needs_helper(self) -> bool:
+        """上游的审批点击是否仍走群准入门（旧版 Hermes），即补丁是否还需要那个复核 helper。
+
+        旧版 Hermes：``_handle_approval_card_action`` 用 ``_allow_group_message`` 群准入门拦
+        人工点击（没有按聊天规则时全员被拒），插件用 ``_is_interactive_operator_authorized``
+        复核后放行。Hermes 1.0.0 的官方 feishu 插件自己校验点击者
+        （``cards/authz.py`` 的 ``validate_card_action`` / ``is_operator_authorized``），
+        审批点击不再经过群准入门，``_is_interactive_operator_authorized`` 也随之消失 ——
+        那时补丁既多余、又会把点击全拒。
+        """
+        content = self.adapter_path.read_text(encoding="utf-8", errors="ignore")
+        if "def _is_interactive_operator_authorized" not in content:
+            return False
+        return "_allow_group_message" in self._method_source("_handle_approval_card_action")
+
     def verify_target(self) -> None:
         content = self.adapter_path.read_text(encoding="utf-8")
-        required = (
+        required = [
             "class FeishuAdapter",
             "def _on_card_action_trigger",
-            "def _is_interactive_operator_authorized",
             "def _feishu_send_with_retry",
             "def _finalize_send_result",
             "SendResult",
-        )
+        ]
+        if self.approval_gate_needs_helper():
+            # 只有仍用旧群准入门的那代 Hermes 才需要这个复核 helper。
+            required.append("def _is_interactive_operator_authorized")
         missing = [name for name in required if name not in content]
         if missing:
             raise PatcherError(
                 "Feishu adapter is missing expected anchors: "
                 + ", ".join(missing)
                 + " — Hermes version may be incompatible"
-            )
-        if "def send_clarify" in content:
-            raise PatcherError(
-                "Feishu adapter already defines send_clarify — "
-                "Hermes shipped a native implementation; clarify patch not needed"
             )
 
     def apply(self) -> None:

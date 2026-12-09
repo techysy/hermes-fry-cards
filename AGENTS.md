@@ -71,7 +71,8 @@ cron/scheduler.py (Hermes)
   └─ CronPatcher (patcher.py) injects on_cron_deliver into _deliver_result
        └─ intercepts feishu/lark targets → build_cron_card → send_card_to_chat
 
-plugins/platforms/feishu/adapter.py (Hermes)
+plugins/platforms/feishu/adapter.py (Hermes ≤ 0.23.x, core 内置)
+$HERMES_HOME/plugins/feishu/adapter.py (Hermes 1.0.0+, 官方插件仓 hermes-official-plugins)
   └─ ClarifyPatcher (patcher.py) appends a marker block at module scope
        └─ clarify.apply_patch() monkey-patches send_clarify + wraps
           _on_card_action_trigger → interactive option buttons, multi-select
@@ -84,6 +85,25 @@ plugins/platforms/feishu/adapter.py (Hermes)
           and adds resolved/expired/unauthorized/deny toast feedback.
           Runtime patch only (no AST surgery); uninstall = block delete.
           State lives in clarify._CLARIFY_STATE (FIFO-capped).
+          ── Hermes 1.0.0 起补丁按形态改口径（官方 feishu 插件已迁出 core）：
+             · 官方插件自带 clarify 实现（adapter_choice_cards.py 的
+               FeishuChoiceCardsMixin.send_clarify）→ 补丁照旧安装，运行时把上游
+               实现盖掉（cls.send_clarify），保留 fry 版的多选勾选 + 卡内输入框；
+               点击者校验改用插件的 cards/authz.py::validate_card_action（注入块
+               用 globals().get("validate_card_action") 交给补丁），旧版 Hermes
+               仍走 _is_interactive_operator_authorized；helper 缺失时不得
+               fail-closed（那会把合法点击全拒掉）。
+             · 保留 1.0.0 的「只有提问对象（或管理员）能回答」规则
+               （gateway.approval_actor.clarify_refusal / refusal_text），被拒时
+               只给点击者 toast、卡片不改。
+             · 接管 1.0.0 的退卡钩子 retire_clarify_card（超时/文字作答/散文取代/
+               会话重置时按钮消失、卡片变灰），并让上游实现照旧跑它自己的状态。
+             · 所有 clarify 点击都由补丁接管（含迟到点击），否则 1.0.0 的路由会拿
+               它自己的空状态把卡片改写成「已过期」，盖掉 fry 版的落定结果。
+             · 官方插件的审批点击改由 validate_card_action / approval_refusal 授权，
+               不再走 _allow_group_message，_is_interactive_operator_authorized 随之
+               消失 → 补丁只在旧门仍在时接管审批处理器（approval_gate_needs_helper()），
+               否则保持上游实现。
 
 StreamCardController (singleton, controller.py)
   ├─ CardSession per message (state machine: IDLE→CREATING→STREAMING→COMPLETED/FAILED/ABORTED)
@@ -157,6 +177,14 @@ Studio (studio/ — visual config workbench, stdlib http.server + native JS only
 ## Key Constraints
 
 - Hermes `>= 0.14.0` (2026.5.16) required. `patcher.py` targets specific function names in Hermes's `gateway/run.py` (`_handle_message_with_agent`, `progress_callback`, `_stream_delta_cb`, `_interim_assistant_cb`) and `cron/scheduler.py` (`_deliver_result`). If Hermes changes these, `verify` will catch it.
+- Hermes 1.0.0 起的两点结构变化（`tests/test_patcher_real_v100.py` 用真实 v1.0.0 源码守着）：
+  - feishu 适配器从 core 迁到官方插件仓（`hermes-official-plugins` 的 `feishu/` 子目录），装在
+    `$HERMES_HOME/plugins/feishu/`；clarify 补丁的落点按「core 内置 → 官方插件」顺序解析。
+    1.0.0 上**保留 fry 版 clarify**：补丁照旧安装并盖掉上游的 `send_clarify`，但点击者校验、
+    「只有提问对象能回答」的规则、退卡钩子都按 1.0.0 的口径走（见架构图 ClarifyPatcher 一节）。
+    注意：官方插件升级会覆盖被补丁的 `adapter.py`，升级后要重跑 `install`（`status` 可查）。
+  - 排队续轮分支不再绑定 `was_interrupted` 局部变量（改成内联读 `result.get("interrupted")`）；
+    中断钩子从 `result` 兜底判定打断，`result` 非 dict 时按「未打断」处理。
 - The interrupt hook is injected at the `"Restart typing indicator"` comment in `_run_agent`. It fires when `was_interrupted and next_message_id` are both truthy. `on_interrupted` takes `map_completion` (#65): the busy-REDIRECT entry passes `map_completion=True` so `_interrupt_map` redirects the redirected turn's completion to the new card; the plain message.interrupted entry passes `map_completion=False` — a user's new message starts its own turn, the old turn's tail is recorded in `_interrupted_tails` (FIFO-capped) and its late completion is dropped instead of leaking onto the new card.
 - The completion hook installed into `gateway/run.py` is async: `on_message_completed_wait` awaits queued CardKit creation/finalization before setting `already_sent`. Upgrades must rerun `uninstall` + `install` so older sync completion hooks are removed from Hermes gateway.
 - The `_thinking_hook` has a `not already_streamed` guard (patcher.py:103) — thinking deltas are skipped once answer streaming has begun.
@@ -168,7 +196,7 @@ Studio (studio/ — visual config workbench, stdlib http.server + native JS only
 - Reasoning display depends on upstream providing `<thinking>`/`<thought>`/`<antthinking>` tags or `Reasoning:\n` prefix in text. Native API reasoning blocks (Anthropic extended thinking, DeepSeek reasoning_content) are available via `on_reasoning_delta` hook when reasoning display is enabled. Resolution chain: card-level `streaming.show_reasoning` (highest priority, external local-model feedback — platform-level `false` stops Hermes core `_reasoning_leads` out-of-card interim leaks while card-level `true` keeps the 💭 panel) → `display.platforms.feishu.show_reasoning` → `display.show_reasoning` → default True. `Config.show_reasoning_value()` also returns the winning source key; the `on_reasoning` gate's early-exit logs one `logger.debug` per source change (not per delta).
 - CardKit v2.0 elements (collapsible_panel, streaming_mode) only work with `"schema": "2.0"` cards.
 - Streaming cards use a single CardKit card for the message lifecycle: elements are dynamically created in event arrival order. When CardKit creation fails, the plugin yields to the Hermes Gateway default reply.
-- The follow-up drain hooks manage card lifecycle for Hermes's queued follow-up messages (triggered when `busy_text_mode: queue` or `busy_input_mode: queue`). `on_queued_followup_boundary` is injected at `was_interrupted = result.get("interrupted")` in `_run_agent` — it finalizes the current card and sets `response_previewed`/`already_sent` on the result dict before the drain loop processes the queued message. `on_queued_followup_result` is injected at `return _preserve_queued_followup_history_offset(...)` and uses `setdefault` to carry the deepest `_hermes_lark_completion_id` back through the recursive merge chain.
+- The follow-up drain hooks manage card lifecycle for Hermes's queued follow-up messages (triggered when `busy_text_mode: queue` or `busy_input_mode: queue`). `on_queued_followup_boundary` is injected at `was_interrupted = result.get("interrupted")` in `_run_agent` (1.0.0 起该局部变量已删，改锚 `if not result.get("interrupted"):` 所在的 `_run_agent_queued_followup`) — it finalizes the current card and sets `response_previewed`/`already_sent` on the result dict before the drain loop processes the queued message. `on_queued_followup_result` is injected at `return _preserve_queued_followup_history_offset(...)` and uses `setdefault` to carry the deepest `_hermes_lark_completion_id` back through the recursive merge chain.
 - The COMPLETE hook uses `_lark_completion_id = agent_result.get('_hermes_lark_completion_id') or event.message_id` — in follow-up scenarios the deepest message_id propagates up via `on_queued_followup_result`, ensuring the correct card session is finalized. Non-follow-up scenarios fall back to `event.message_id`. On card-sent it also passes `is_interrupted=bool(agent_result.get('interrupted'))` (#65: the card seals as stopped, keeping streamed body) and pops `last_reasoning` — Hermes 0.23.1+ (#7251) would otherwise re-post the reasoning block as a standalone message after the card already rendered the 💭 panel.
 - Config hot reload (#71): `_streaming_sec()` reads through `_reload()` (mtime_ns+size guard, RLock, corrupt-YAML keeps last-good, non-dict YAML → `{}`); changing any `streaming.*` style key applies to the NEXT created card without a gateway restart. `_raw` short-circuits `_reload` only for test injection — `_load()` marks `_raw_is_disk` so production reads (e.g. `_platform_cfg` credential fallback) can never freeze the hot cache. Running cards keep the style they were created with.
 - Actual routed model on card (LiteLLM-style proxies, e.g. the 10R gateway): the COMPLETE hook passes `served_model` — preferring `agent_result["served_model"]` (upstream projection when present) and falling back to `agent.last_served_model`. That slot has TWO feeders: Hermes' header hook (#54864, reads `x-litellm-model-id` / `x-litellm-model-api-base`) and the plugin's own body capture — `install_served_model_body_capture` (installed from the START hook via `ensure_served_model_capture`, per-completions-instance guarded) wraps `agent.client.chat.completions.create` plus the `_create_request_openai_client` factory so the response body / chunk `model` field lands on the same slot. Routing proxies like 10R rewrite the body model to the actually-served name (probe: request `cbcn/hy4-preview` → body `model: hy4-preview`) while emitting no routing header, so the body capture is what makes it work — zero proxy-side change. Ordering: the header hook runs first per response (clobbers to None when absent) and the body capture writes after (create return / first chunk), so the body value wins. Footer/panel `model` field shows the served model directly (combo names never reach the card) with NO emoji — the family-emoji proposal was rejected. The vendor PNG logo renders in the unified panel header `icon` slot (`custom_icon` with `icon_expanded_angle=0`, replacing the default expand/collapse arrow when a vendor asset is hit; validated at CardKit create time) and in the expanded-area strip (`logo_image_key` via `resolve_vendor_logo_image_key`, assets bundled from @lobehub/icons-static-png, config `display.vendor_logo` default on). Header icon falls back to the default arrow when no vendor asset hit / upload failed / config off. The capture rides the class-level factory patch (`ensure_served_model_capture_class` on `agent.client_lifecycle.ClientLifecycleMixin`, applied from the START hook before any API call) so warm-cache agents capture their FIRST call of the turn — the ctx-level install runs too late for streams created before it (tool-less turns missed). Streaming wrap is a thin delegator for BOTH async streams (`__aiter__/__anext__`, openai.AsyncStream) and sync streams (`__iter__/__next__`, openai.Stream — the AIAgent chat path builds sync clients); other objects pass through. Fail-open everywhere (no OpenAI surface / unassignable SDK attrs / old Hermes → no capture, no logo).
