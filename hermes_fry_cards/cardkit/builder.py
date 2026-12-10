@@ -18,6 +18,7 @@ from .markdown import (
     parse_table_block,
     split_markdown_tables,
 )
+from .summary_guard import sanitize_summary_text
 
 STREAMING_ELEMENT_ID = "streaming_content"
 REASONING_ELEMENT_ID = "reasoning_content"
@@ -179,8 +180,13 @@ def build_ai_summary_element(text: str, *, element_id: str = AI_SUMMARY_ELEMENT_
     单条 markdown 元素：标签走 ``i18n_content`` 双语（与卡片其余标签口径一致），
     摘要正文由小模型按原文语言生成，两种 locale 共用同一份正文——这是摘要的本质
     （概括本轮结论），不是界面文案，不做二次翻译。
+
+    正文先过 ``sanitize_summary_text``：推理模型把思考过程/独白写进返回时，这里直接
+    返回空串（元素只剩标签，不带任何独白）。守卫的失败方向是「没有摘要」而不是
+    「半句独白」——正文本来就在卡上，内容不丢。
     """
-    body = clamp_utf8(text.strip(), max_bytes=_AI_SUMMARY_MAX_BYTES, preserve_tail=True).strip()
+    body = sanitize_summary_text(text)
+    body = clamp_utf8(body, max_bytes=_AI_SUMMARY_MAX_BYTES, preserve_tail=True).strip()
     en_label, zh_label = _T["ai_summary_label"]
     en_content = f"{en_label}\n{body}"
     zh_content = f"{zh_label}\n{body}"

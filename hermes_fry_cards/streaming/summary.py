@@ -37,6 +37,12 @@ from typing import TYPE_CHECKING, Any
 from ..cardkit.builder import AI_SUMMARY_ELEMENT_ID, UNIFIED_PANEL_ELEMENT_ID, build_ai_summary_element
 from ..llm import LLMError, build_summary_messages, chat_completion, default_small_model, resolve_llm_endpoint
 
+
+def element_body(element: dict[str, Any]) -> str:
+    """摘要元素去掉双语标签后的正文（守卫判定与调用方共用这一份口径）."""
+    content = element.get("content") or ""
+    return content.split("\n", 1)[-1].strip()
+
 if TYPE_CHECKING:
     from ..config import Config
     from ..feishu import FeishuClient
@@ -304,7 +310,15 @@ async def run_completion_summary(
         _logger.warning("ai summary skipped (card=%s): %s: %s", card_id[:12], type(e).__name__, e)
         return False
 
+    # 独白守卫：模型把思考过程/多稿草稿写进返回时认不出是摘要，就不补元素——
+    # 补一个只剩标签的空元素，既白烧一次 CardKit 请求，又在卡上留一行空壳。
     element = build_ai_summary_element(text)
+    if not element_body(element):
+        _logger.info(
+            "ai summary skipped (card=%s): model return is monologue, not a summary",
+            card_id[:12],
+        )
+        return False
     before = UNIFIED_PANEL_ELEMENT_ID if has_unified_panel else None
     add_pending(home, card_id, element, sequence=sequence, before_element_id=before)
     if await apply_summary_element(

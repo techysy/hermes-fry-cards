@@ -129,7 +129,9 @@ Streaming card runtime (streaming/)
   ├─ image.py — ImageResolver: async download + re-upload markdown images as Feishu img_key
   ├─ summary.py — completion-card AI summary: gate (switch + min_chars), small-model call, sealed-card
   │              element patch (add_elements), separate journal state/fry-cards-ai-summary.json + startup
-  │              re-apply (called from controller._sweep_stale_cards, before the stale-card sweep)
+  │              re-apply (called from controller._sweep_stale_cards, before the stale-card sweep).
+  │              Model return passes cardkit/summary_guard.sanitize_summary_text at element-build time;
+  │              monologue returns → no element / no CardKit request at all (run_completion_summary).
   └─ unavailable_guard.py — UnavailableGuard: auto-terminates on message delete/recall
 
 llm.py — stdlib-only OpenAI-compatible /chat/completions client (zero new runtime deps)
@@ -216,4 +218,5 @@ Studio (studio/ — visual config workbench, stdlib http.server + native JS only
   * Failure discipline: no credentials / timeout / endpoint error / failed update ⇒ log and leave the card exactly as it is. The summary never touches `already_sent`, the text-fallback path, or the card state machine, and it is scheduled fire-and-forget after the seal (so it cannot delay completion).
   * Journal lives in `state/fry-cards-ai-summary.json`, deliberately separate from `fry-cards-live.json`: entries are removed only once the element is confirmed applied, and recovery re-applies them at startup (≤3 attempts) **without** letting the stale-card sweep mark a completed card "aborted".
 - Measured cost of one completion summary (10R endpoint, `cbcn/deepseek-v4.1-flash` / `cbcn/glm-5.3-flash`): ~1.2KB answer → 850–900 tokens total, 1.7–3.7s wall clock. `cbai/hy4-flash` was hitting upstream channel risk control (403/503) during these runs — that is exactly the degradation path, the card still sealed normally.
+- AI summary monologue guard (`cardkit/summary_guard.py`, 12-10, ported from feige `fix/summary-monologue-guard`): small reasoning models (MiniMax-M3.1-Flash, hy4, GLM) sometimes write their chain-of-thought / multilingual monologue / multiple drafts / counting fragments straight into `content`. `sanitize_summary_text` strips `<think>/<thought>/<reasoning>/<thinking>` blocks, accepts summary tags case/whitespace/HTML-entity/broken-bracket tolerant and takes **only** the text inside the last valid tag pair, strips monologue and counting lines, then rejects the whole thing if it still looks like monologue (structural English-planning/jargon heuristics). Two gates: `build_ai_summary_element` sanitizes before element construction; `run_completion_summary` skips the CardKit request entirely when the resulting body is empty. Failure direction is "no summary" (the answer is already on the card) — never a half-leaked thought. Do not lower the guard to rescue an occasional empty summary; `tests/test_summary_guard.py` (30 cases) locks all three reported shapes plus non-regression.
 - Commit messages: body should use bullet list format (unnumbered `- item`).
