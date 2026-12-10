@@ -8,6 +8,7 @@ from hermes_fry_cards.streaming.text import (
     extract_thinking_content,
     split_reasoning_text,
     strip_reasoning_tags,
+    strip_trailing_self_correction,
 )
 
 
@@ -143,3 +144,54 @@ class TestStripReasoningTags:
         # 推理被截断导致围栏不配对：保底不剥，宁可重复也不吞掉答案正文
         text = "💭 **Reasoning:**\n```\na\n```python\nb\n```\n\n答案"
         assert strip_reasoning_tags(text) == text
+
+
+class TestStripTrailingSelfCorrection:
+    """截图里「另外，前面我说…抱歉」这类尾巴的收尾守卫（不动正文主干）。"""
+
+    def test_screenshot_shape_removed(self) -> None:
+        body = (
+            "结论：不是 Web app 的问题，是 fnOS 的 FN Connect 隧道没给这个服务授权。\n\n"
+            "链路全通，唯一卡点是 FN Connect 这一层的访问授权：\n"
+            "- DNS ✅ hermesagent.techsy.fnOS.net → 110.185.110.251\n"
+            "- TLS ✅ 握手正常，返回 HTTP/2\n\n"
+            "另外，前面我说\"hermesagent.techysy.fnOS.net 解析 NXDOMAIN\"是我域名拼错了"
+            "（techysy vs techsysy），已更正，抱歉。"
+        )
+        out = strip_trailing_self_correction(body)
+        assert out.startswith("结论：不是 Web app 的问题")
+        assert out.endswith("- TLS ✅ 握手正常，返回 HTTP/2")
+        assert "抱歉" not in out
+        assert "techysy" not in out
+
+    @pytest.mark.parametrize(
+        "tail",
+        [
+            "另外，刚才我说端口是 8080 记错了，实际是 9090，抱歉。",
+            "补充一下：上一条我写的命令有笔误，改正为 npm login。",
+            "更正：前面我说的版本号写错了，应该是 1.8.7。",
+            "PS. 上一条我回复里的链接弄错了，已更正，不好意思。",
+        ],
+    )
+    def test_common_self_correction_markers(self, tail: str) -> None:
+        body = "这是有效结论，保留。\n\n" + tail
+        assert strip_trailing_self_correction(body) == "这是有效结论，保留。"
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            "另外，用户反馈登录失败，抱歉影响体验。",  # 没有自指「我说」
+            "结论：任务完成。",  # 单段
+            "结论：任务完成。\n\n另外，下面这些是待办：\n- 清磁盘\n- 解冻 npm",  # 无更正/道歉标记
+            "结论：任务完成。\n\n补充说明：此处也是有效的正文，不应被删。",
+        ],
+    )
+    def test_legit_text_untouched(self, body: str) -> None:
+        assert strip_trailing_self_correction(body) == body
+
+    def test_correction_in_middle_not_removed(self) -> None:
+        body = (
+            "另外，前面我说端口是 8080 记错了，实际是 9090，抱歉。\n\n"
+            "结论：这是真正要给用户的答案。"
+        )
+        assert strip_trailing_self_correction(body) == body

@@ -110,3 +110,65 @@ def _clean_reasoning_prefix(text: str) -> str:
         line.replace("_", "") if line.startswith("_") and line.endswith("_") else line for line in cleaned.split("\n")
     )
     return cleaned.strip()
+
+
+# ── 回答尾部的「自我修正 / 道歉」独白 ────────────────────────────────────────
+# MiniMax 一档模型有时把对上一轮自己的纠错写进当轮最终回答：
+#
+#   结论：不是 Web app 的问题，是 fnOS 的 FN Connect 隧道没给这个服务授权。
+#   ……（有效正文）……
+#   另外，前面我说"hermesagent.techysy.fnOS.net 解析 NXDOMAIN"是我域名拼错了
+#   （techysy vs techsysy），已更正，抱歉。
+#
+# 这段不是当轮结论，是模型在向用户认错。冻结在卡片上就成了「流口水」。判据刻意收窄：
+# 只在**最后一段**同时出现「自指前面/刚才/上一条我说」+「更正/拼错/抱歉」时才删整段，
+# 正常客户服务式回答里的「另外，…抱歉」（没有自指上一轮）不受影响。
+_SELF_CORRECTION_LEAD_RE = re.compile(
+    r"^\s*(?:另外|补充|更正|说明|ps\.?|p\.s\.?|顺便)\s*[,，。:：]?\s*",
+    re.IGNORECASE,
+)
+_SELF_REFERENCE_RE = re.compile(
+    r"(?:前面|上文|刚才|上一条|我之前|我前面|上面)\s*(?:我\s*)?(?:说|写|讲|提|回复|答)"
+)
+_CORRECTION_MARK_RE = re.compile(
+    r"(?:拼错|写错|说错|搞错|更正|订正|改正|修正|记错|弄错|看错|理解错|口误|误写|误判|"
+    r"抱歉|不好意思|对不起|sorry)"
+    r"|NXDOMAIN",
+    re.IGNORECASE,
+)
+
+
+def is_self_correction_paragraph(text: str) -> bool:
+    """单段文本本身是不是「对上一轮的自我修正/道歉」独白.
+
+    流式批处理可能把独白作为独立 answer 段推上来，段内没有前导空行；这时按同样
+    三条判据识别整段。任何一条不满足就不动，宁可留着也不误删正文。
+    """
+    stripped = (text or "").strip()
+    if not stripped:
+        return False
+    return bool(
+        _SELF_CORRECTION_LEAD_RE.match(stripped)
+        and _SELF_REFERENCE_RE.search(stripped)
+        and _CORRECTION_MARK_RE.search(stripped)
+    )
+
+
+def strip_trailing_self_correction(text: str) -> str:
+    """剥掉回答末尾的模型自我修正/道歉独白段，保留其上的有效正文.
+
+    只看最后一段（空行分隔），判据是段落起始的元话语标记 + 段内自指上一轮
+    「我说」+ 更正/道歉标记。任何一条不满足就不动，宁可留着也不误删正文。
+    """
+    if not text or not text.strip():
+        return text
+    # rstrip 去掉末尾空白后再切段，避免最后的空行产生一个空段
+    chunks = re.split(r"\n\s*\n", text.rstrip())
+    if len(chunks) < 2:
+        return text
+    last = chunks[-1]
+    if not is_self_correction_paragraph(last):
+        return text
+    kept = "\n\n".join(chunks[:-1]).rstrip()
+    return kept
+

@@ -24,7 +24,7 @@ from .feishu import (
 from .streaming import summary
 from .streaming.controller import StreamingController
 from .streaming.session import CardSession, SessionState
-from .streaming.text import strip_reasoning_tags
+from .streaming.text import strip_reasoning_tags, strip_trailing_self_correction
 from .streaming.unavailable_guard import extract_api_code, is_terminal_api_code
 
 _logger = logging.getLogger("hermes_fry_cards")
@@ -1605,6 +1605,10 @@ class StreamCardController(StreamingController):
     ) -> None:
         if answer and session.segment_state:
             final_answer = strip_reasoning_tags(answer)
+            # 模型把「另外，前面我说…抱歉」这类对上一轮的自我修正写进最终回答时，
+            # 流式增量已上卡、正文里也只该留当轮结论。只在完成回调（能看到完整段落）
+            # 剥这一尾巴，不动流式增量，避免半个句子被误删。
+            final_answer = strip_trailing_self_correction(final_answer)
             if final_answer:
                 session.segment_state.on_completion_answer(final_answer, replaced=answer_rewritten)
 

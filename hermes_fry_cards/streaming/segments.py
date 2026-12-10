@@ -82,12 +82,12 @@ class SegmentState:
         "_completion_answers",
         "_counter",
         "_notice_live_seq",
-        "notices",
-        "segments",
-        "max_reasoning_panels",
         "max_answer_segments",
+        "max_reasoning_panels",
         "notice_element_id",
         "notice_element_text",
+        "notices",
+        "segments",
     )
 
     def __init__(self, max_reasoning_panels: int = 3, max_answer_segments: int = 8) -> None:
@@ -429,6 +429,38 @@ class SegmentState:
             if seg.type == SegmentType.REASONING and seg.start_time and not seg.elapsed_ms:
                 seg.elapsed_ms = (now - seg.start_time) * 1000
                 break
+
+    def strip_trailing_self_correction(self) -> bool:
+        """完成态清理：剥掉各 answer 段末尾的模型自我修正/道歉独白.
+
+        流式增量阶段看不到完整段落，不能边流边删；这里在封卡前对已经流上卡的
+        answer 段做一次收尾清理，让「另外，前面我说…抱歉」这类尾巴不冻结在终态卡上。
+        逐段检查所有 answer 段（完成回调可能另起一段写定稿，旧流式段的尾巴还在）。
+        返回是否真的删了东西（调用方可据此决定要不要把 element 标脏重画）。
+        """
+        from .text import is_self_correction_paragraph
+        from .text import strip_trailing_self_correction as _strip
+
+        changed = False
+        for seg in self.segments:
+            if seg.type != SegmentType.ANSWER or not seg.text:
+                continue
+            # 整段就是独白（工具后的独立 answer 段）：清空即可
+            if is_self_correction_paragraph(seg.text):
+                seg.text = ""
+                seg.dirty = True
+                seg.element_estimate = 0
+                seg.created = False
+                changed = True
+                continue
+            # 独白跟在正文后面、同一段里以空行分隔：剥尾巴保留正文
+            cleaned = _strip(seg.text)
+            if cleaned != seg.text:
+                seg.text = cleaned
+                seg.dirty = True
+                seg.element_estimate = 0  # 文本变短，旧的切分预算已失效
+                changed = True
+        return changed
 
     @property
     def has_dirty(self) -> bool:

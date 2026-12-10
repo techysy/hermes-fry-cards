@@ -1351,6 +1351,10 @@ class StreamingController:
 
         if segment_state is not None:
             segment_state.finalize_segments(len(all_tool_steps))
+            # 流式增量已把整段推上卡，完成回调的 final_answer 去重不会覆盖它——
+            # 封卡前对最后一段 answer 再做一次收尾清理，把「另外，前面我说…抱歉」
+            # 这类自我修正独白从终态卡上摘掉（守卫只认自指上一轮 + 更正/道歉）。
+            segment_state.strip_trailing_self_correction()
 
         active_segments = session.active_segments()
 

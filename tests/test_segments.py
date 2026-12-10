@@ -394,3 +394,62 @@ class TestCompletionAnswerReplaced:
         state.on_completion_answer("最终结果: 已完成。")
         assert self._answer_texts(state) == ["此前文本。最终结果: 已完成。"]
 
+
+
+class TestStripTrailingSelfCorrection:
+    """完成态收尾：流式已上卡的 answer 段里，末尾自我修正独白也要摘掉。"""
+
+    def test_strips_tail_from_last_answer_segment(self) -> None:
+        state = SegmentState()
+        state.on_answer_delta("结论：任务完成，结论保留。\n\n")
+        state.on_answer_delta("另外，前面我说端口是 8080 记错了，抱歉，实际 9090。")
+        answer = next(s for s in state.segments if s.type == SegmentType.ANSWER)
+        assert "抱歉" in answer.text
+        assert state.strip_trailing_self_correction() is True
+        assert answer.text == "结论：任务完成，结论保留。"
+        assert answer.dirty is True
+        assert answer.element_estimate == 0
+
+    def test_no_answer_segment_returns_false(self) -> None:
+        state = SegmentState()
+        state.on_reasoning_delta("think")
+        assert state.strip_trailing_self_correction() is False
+
+    def test_legit_last_segment_untouched(self) -> None:
+        state = SegmentState()
+        state.on_answer_delta("结论：任务完成。\n\n另外，下面是下一步待办。")
+        answer = next(s for s in state.segments if s.type == SegmentType.ANSWER)
+        original = answer.text
+        assert state.strip_trailing_self_correction() is False
+        assert answer.text == original
+
+
+class TestStandaloneSelfCorrectionSegment:
+    def test_standalone_paragraph_cleared(self) -> None:
+        state = SegmentState()
+        state.on_answer_delta("结论：任务完成。")
+        state.on_tool_event(1)
+        state.on_answer_delta("另外，前面我说端口是 8080 记错了，抱歉。")
+        answers = [s for s in state.segments if s.type == SegmentType.ANSWER and s.text]
+        assert len(answers) == 2
+        assert state.strip_trailing_self_correction() is True
+        remaining = [s for s in state.segments if s.type == SegmentType.ANSWER and s.text]
+        assert len(remaining) == 1
+        assert remaining[0].text == "结论：任务完成。"
+
+
+class TestSelfCorrectionAcrossStreamAndCompletion:
+    def test_tail_from_streamed_segment_removed_even_when_completion_adds_new_segment(self) -> None:
+        from hermes_fry_cards.streaming.text import strip_trailing_self_correction
+
+        full = "结论：任务完成。\n\n另外，前面我说端口是 8080 记错了，抱歉。"
+        state = SegmentState()
+        for ch in full:
+            state.on_answer_delta(ch)
+        state.on_completion_answer(strip_trailing_self_correction(full), replaced=False)
+        answers = [s for s in state.segments if s.type == SegmentType.ANSWER]
+        assert any("抱歉" in s.text for s in answers)
+
+        assert state.strip_trailing_self_correction() is True
+        answers = [s for s in state.segments if s.type == SegmentType.ANSWER]
+        assert all("抱歉" not in s.text for s in answers)
