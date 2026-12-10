@@ -106,6 +106,36 @@ $HERMES_PYTHON -m hermes_fry_cards install
 hermes gateway restart
 ```
 
+### Hermes 1.0.0 注意（需 fry-cards ≥ v0.7.7）
+
+Hermes 1.0.0 把飞书适配器从 core 迁到了官方插件仓（`hermes-official-plugins` 的 `feishu/` 子目录），
+装在 `$HERMES_HOME/plugins/feishu/`。fry-cards ≥ 0.7.7 已适配：
+
+- **补丁落点自动解析**：core 内置布局 → 官方插件布局，旧版 Hermes 不变。
+- **clarify 仍是 fry 版**：多选勾选 + 卡内输入框 + 点击 toast，运行时盖掉插件自带的编号按钮；
+  点击者校验、「只有提问对象能回答」的规则、退卡（超时 / 文字作答后撤掉按钮）都按 1.0.0 的口径走。
+- **审批点击授权交给上游**：补丁不再接管审批处理器（否则会把合法点击全拒掉）。
+- **官方插件升级会覆盖注入**：`hermes plugins update feishu` 之后要重跑
+  `uninstall` + `install` + `hermes gateway restart`（`status` 可查）。
+
+> ⚠️ **解释器要装对**（1.0.0 新安装布局的常见坑）：网关实际加载的可能是
+> `~/.hermes/installs/<id>/environments/<hash>/venv`，**不一定**是 `~/.hermes/hermes-agent/venv`。
+> 装错解释器时 `status` / `verify` 仍会全绿，但网关日志会报
+> `ModuleNotFoundError: No module named 'hermes_fry_cards'`，所有注入 hook 静默失效、卡片完全不生效。
+> 先确认网关实际用的 venv，再装包、重启：
+>
+> ```bash
+> PID=$(systemctl --user show hermes-gateway.service -p MainPID --value)
+> grep -o '[^ ]*installs/[^ ]*venv' /proc/$PID/maps | sort -u   # 网关加载的 venv
+> HERMES_PYTHON=<上面那个 venv>/bin/python
+> $HERMES_PYTHON -m pip install -U hermes-fry-cards
+> $HERMES_PYTHON -m hermes_fry_cards verify
+> $HERMES_PYTHON -m hermes_fry_cards install
+> hermes gateway restart
+> ```
+>
+> 装包时间必须**早于**重启后的进程启动时间，否则新进程读到的还是旧包。
+
 ---
 
 ## ⚙️ 配置

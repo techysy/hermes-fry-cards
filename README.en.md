@@ -90,6 +90,39 @@ $HERMES_PYTHON -m hermes_fry_cards install
 hermes gateway restart
 ```
 
+### Hermes 1.0.0 notes (requires fry-cards >= v0.7.7)
+
+Hermes 1.0.0 moved the Feishu adapter out of core into the official plugin repo
+(`hermes-official-plugins`, `feishu/` subdir), installed at `$HERMES_HOME/plugins/feishu/`.
+fry-cards >= 0.7.7 is adapted:
+
+- **Patch target is resolved automatically**: core layout -> official plugin layout; older Hermes unchanged.
+- **The clarify card is still the fry one**: multi-select toggles + inline input + click toasts, overriding the
+  plugin's numbered buttons at runtime. Click authorization, the "only the requester (or an admin) may answer"
+  rule and card retirement (buttons dropped after a timeout / typed answer) all follow the 1.0.0 semantics.
+- **Approval clicks are authorized by upstream**: the patch no longer takes over the approval handler
+  (it would otherwise refuse every legitimate click).
+- **A plugin upgrade wipes the injected block**: after `hermes plugins update feishu`, rerun
+  `uninstall` + `install` + `hermes gateway restart` (`status` tells you).
+
+> ⚠️ **Install into the right interpreter** (a common 1.0.0 layout pitfall): the gateway may load
+> `~/.hermes/installs/<id>/environments/<hash>/venv`, **not** `~/.hermes/hermes-agent/venv`.
+> With the wrong interpreter `status` / `verify` still look green, but the gateway log shows
+> `ModuleNotFoundError: No module named 'hermes_fry_cards'`: every injected hook fails silently and no
+> card is rendered. Check which venv the gateway actually uses, then install and restart:
+>
+> ```bash
+> PID=$(systemctl --user show hermes-gateway.service -p MainPID --value)
+> grep -o '[^ ]*installs/[^ ]*venv' /proc/$PID/maps | sort -u   # venv the gateway loads
+> HERMES_PYTHON=<that venv>/bin/python
+> $HERMES_PYTHON -m pip install -U hermes-fry-cards
+> $HERMES_PYTHON -m hermes_fry_cards verify
+> $HERMES_PYTHON -m hermes_fry_cards install
+> hermes gateway restart
+> ```
+>
+> The package must be installed **before** the restarted process starts, otherwise it keeps the old copy.
+
 ---
 
 ## ⚙️ Configuration

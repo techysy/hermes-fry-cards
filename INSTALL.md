@@ -73,6 +73,21 @@ HERMES_PYTHON=$(dirname "$HERMES_PYTHON")/python3
 "$HERMES_PYTHON" --version
 ```
 
+> ⚠️ **Hermes 1.0.0 layouts**: the gateway may not run from `~/.hermes/hermes-agent/venv`. Newer installs
+> put it in `~/.hermes/installs/<id>/environments/<hash>/venv` (the gateway interpreter is Hermes's bundled
+> Python, started with `-I`). Installing into the wrong interpreter is silent: `status` / `verify` stay green
+> while the gateway log shows `ModuleNotFoundError: No module named 'hermes_fry_cards'` and every injected
+> hook fails, so no card is rendered. Ask the running gateway which venv it actually loaded:
+>
+> ```bash
+> PID=$(systemctl --user show hermes-gateway.service -p MainPID --value)
+> grep -o '[^ ]*installs/[^ ]*venv' /proc/$PID/maps | sort -u
+> HERMES_PYTHON=<that venv>/bin/python
+> ```
+>
+> Install with that interpreter, and make sure the package is in place **before** the restarted process
+> starts (`hermes gateway restart`), otherwise it keeps the old copy.
+
 ### Step 3 — Install the plugin
 
 ```bash
