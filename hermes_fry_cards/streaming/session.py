@@ -60,6 +60,7 @@ class CardSession:
         "footer",
         "guard",
         "image_resolver",
+        "last_activity_at",
         "message_id",
         "notice_element_count",
         "segment_state",
@@ -100,6 +101,10 @@ class CardSession:
         self.sequence = 1
         self._loop = loop
         self.created_at = time.time()
+        # 最近一次有事件/解析的时刻：剪枝按它判空闲，不能拿 created_at ——
+        # 一轮对话跑超过 card_ttl_sec（默认 10 分钟）时，别的消息一进来
+        # 就会把还在流式输出的卡片会话剪掉，收尾找不到会话。
+        self.last_activity_at = self.created_at
         self.deferred_background_review_closed = False
         self.deferred_background_reviews: list[tuple[str, Callable[[str], Any]]] = []
         self.deferred_background_review_lock = Lock()

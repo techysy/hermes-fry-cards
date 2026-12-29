@@ -507,10 +507,12 @@ class StreamCardController(StreamingController):
         if message_id:
             session = self._sessions.get(message_id)
             if session is not None and not session.state.is_terminal:
+                session.last_activity_at = time.time()
                 return session
         if session_key:
             session = self._session_keys.get(session_key)
             if session is not None and not session.state.is_terminal:
+                session.last_activity_at = time.time()
                 return session
         return None
 
@@ -1654,7 +1656,15 @@ class StreamCardController(StreamingController):
 
     def _prune_stale_sessions(self) -> None:
         now = time.time()
-        stale = [mid for mid, s in self._sessions.items() if mid is not None and now - s.created_at > self._session_ttl]
+        stale = []
+        for mid, s in self._sessions.items():
+            if mid is None:
+                continue
+            # 按最近活动时间判空闲：还在出事件的长回合（> card_ttl_sec）不能剪，
+            # 否则收尾找不到会话，卡片永远停在「处理中」。
+            last = max(s.created_at, getattr(s, "last_activity_at", 0) or 0)
+            if now - last > self._session_ttl:
+                stale.append(mid)
         for mid in stale:
             _logger.warning("stale_pruned: msg=%s ttl=%.0fs", mid[:12], self._session_ttl)
             self._cleanup(mid)
