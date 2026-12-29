@@ -46,6 +46,7 @@ class CardSession:
     __slots__ = (
         "_loop",
         "anchor_id",
+        "card_delivery",
         "card_id",
         "card_msg_id",
         "chat_id",
@@ -83,6 +84,8 @@ class CardSession:
     ) -> None:
         self.message_id = message_id
         self.anchor_id: str | None = None
+        # 宿主投递回调（适配器提供）：async (card_id) -> message_id；None = 默认 reply/直接发
+        self.card_delivery: Any = None
         self.chat_id = chat_id
         # synthetic=True：无真实飞书 message_id 的轮次（后台通知/clarify 恢复等），
         # 卡片直接 send_card_to_chat 而非 reply，且完成时接管网关文本投递防止刷屏。
