@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.8.0] - 2026-12-30
 
-### 修复 / Fixed
+### Fixed
 
 - **长回合不再被新消息误剪**（#72，@Resurrection2981）：会话剪枝原来按 `created_at` 判
   空闲——一轮对话只要跑超过 `card_ttl_sec`（默认 10 分钟），同 profile 下任意新消息触发
@@ -30,7 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **合并收尾**：`test_followup_completion` 补 `card_delivery=None` 断言（#74 给
   `on_message_started` 加了新参数）；`_build_complete` 内嵌函数补类型注解。
 
-### 新增 / Added
+### Added
 
 - **宿主卡片投递钩子 `fry_card_delivery`**（#74，@Resurrection2981）：宿主适配器可实现
   `fry_card_delivery(event)` 返回 async `(card_id) -> message_id` 回调，接管本轮卡片投递
@@ -39,7 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.7.9] - 2026-12-30
 
-### 修复 / Fixed
+### Fixed
 
 - **完结卡 AI 摘要不再「流口水」**：摘要用的小模型（hy4 / GLM / MiniMax 一档）有时无视
   「只要要点」的指令，把 `<think>` 思考块、中英文过程独白、多稿草稿和清点字数的残句
@@ -63,7 +63,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   段上（前缀或等值，空白归一化），在卡上就吞掉、直接 return，核心不再卡外重发；查不到
   则照常放行，真正需要送达的过渡语不受影响。与平台级开关解耦，开不开都不会漏。
 
-### 新增 / Added
+### Added
 
 - **测试**：`tests/test_summary_guard.py` 锁定英文独白 / 可见标签 / 标签残片三种真实形态，
   `tests/test_text.py` / `tests/test_segments.py` 锁定截图形态与独立 answer 段的自我修正
@@ -71,20 +71,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.7.8] - 2026-12-09
 
-### 修复 / Fixed
+### Fixed
 
 - **CLI 在网关进程之外取密钥不再崩**：Hermes 1.0.0 的 `agent.secret_scope.get_secret`
   依赖只在网关进程里存在的 `hermes_scope` 模块，在网关之外跑 CLI（`status` / `verify` /
   studio）时会抛 `ModuleNotFoundError`，把整条命令带崩（升级 1.0.0 后实测复现）。
   现在取密钥失败即退回环境变量，命令正常继续。
 
-### 新增 / Added
+### Added
 
 - **测试**：`tests/test_config.py` 覆盖取密钥失败退回环境变量的降级路径。
 
 ## [0.7.7] - 2026-12-09
 
-### 修复 / Fixed
+### Fixed
 
 - **Hermes 1.0.0 适配（飞书平台插件已从 core 迁出）**：Hermes 1.0.0 起 feishu 适配器不再由
   core 自带，改由官方插件仓 `hermes-official-plugins` 的 `feishu/` 子目录提供（catalog 条目
@@ -117,7 +117,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `_clean_answer` 会把它读成**一个**答案；现按上游契约回传 JSON 数组
   （`["A", "B"]`），模型收到的是两个选项。卡片上仍显示 `A、B` 的可读文本。
 
-### 新增 / Added
+### Added
 
 - **测试**：`tests/test_patcher_real_v100.py` 跑真实 Hermes v1.0.0 源码（固定 tag 拉取），
   覆盖全部注入锚点、每个 marker 只装一次、产物是合法 Python、重复安装幂等、卸载还原、
@@ -130,7 +130,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.7.6] - 2026-11-27
 
-### 新增 / Added
+### Added
 
 - **卡片级推理面板开关 `streaming.show_reasoning`（外部网友反馈，本地部署模型场景）**：
   此前卡片 💭 面板与 Hermes 核心 `_reasoning_leads`（💭 前置块 / 卡外 interim 泄漏门控）
@@ -176,7 +176,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.7.4] - 2026-11-26
 
-### 新增 / Added
+### Added
 
 - **未识别模型兜底智能体图标**：面板头左侧原来只在命中厂商家族时才有图标，代理池 /
   自建网关的模型名（`qd/qfmodel`、`10router/10r-free`、`space-bunny-free` 一类）一律
@@ -193,7 +193,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   取名一律 404）；模型速选补 `10router/10r-free` / `combo/Hermes` / `chat-mode-pool`
   三档，未命中厂商的效果可直接目视验收。
 
-### 修复 / Fixed
+### Fixed
 
 - **7 张厂商 Logo 白底卡片上看不见**：`openai` / `moonshot` / `grok` / `dotsstudio` /
   `upstage` / `xiaomimimo` / `kimi` 取的是 lobehub 的 dark 变体（纯白或近纯白），画在
@@ -223,7 +223,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.7.3] - 2026-11-26
 
-### 新增 / Added
+### Added
 - **Studio「工具箱」页签（AI 摘要 + 文字翻译）**：第四个独立页签，纯旁路工具，不碰卡片链路、不写配置。
   - 模式（摘要 / 翻译）、输入 textarea（带 `36 / 20000` 字数计数，超限直接拒、不发请求）、目标语言
     （默认「自动（中英互译）」，另备 12 种常用语言）、模型下拉、超时、运行、复制、「↕ 结果搬到输入」（摘要↔翻译互推）
@@ -256,7 +256,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `pyproject.toml` 增加 `[tool.ruff.lint.per-file-ignores]`：中文文案模块（`llm.py` / `summary.py` / `studio/tools.py`
   及对应测试）里的全角标点按文件放行 `RUF001`，与仓内既有文案口径一致，不动全局规则
 
-### 修复 / Fixed
+### Fixed
 - `llm._error_detail` 对 JSON `error.message` 分支未截断长度：路由代理（10R 等）会把整段渠道风控说明塞进
   `message`（实测单条数百字），一路带进 Studio 结果区与网关日志；现所有分支统一按 300 字收口
 
@@ -276,7 +276,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.7.2] - 2026-11-25
 
-### 新增 / Added
+### Added
 - **Studio 渲染预览新增「模型」选择**：预览页在「场景 / 状态 / 结果」旁多一个模型下拉，
   按所选模型渲染卡片（此前 footer/统一面板的模型名写死为 `mimo/mimo-x-flash`）。
   - 候选来源（`GET /api/state` 的 `preview` 段）：已配置模型（`model.default` / `model.model`，
@@ -351,7 +351,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.6.8] - 2026-11-22
 
-### 修复 / Fixed
+### Fixed
 - **body 模型捕获在真实 SDK 上全程失效**（v0.6.7 实机回归）：OpenAI SDK 的
   `chat.completions.create` 被 `required_args` 同步包装器包过
   （`__wrapped__` 存在、`iscoroutinefunction` 返回 False），安装器以此为门控
@@ -379,7 +379,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.6.7] - 2026-11-22
 
-### 新增 / Added
+### Added
 - **卡片显示实际路由模型（10R/LiteLLM 式代理，纯插件侧零上游改动）**：实测路由代理把
   实际服务的模型名回写进响应体 / 流式 chunk 的 `model` 字段（请求 `cbcn/hy4-preview`，
   回 `model: hy4-preview`），但响应头无路由信息。新增 `install_served_model_body_capture`
@@ -399,7 +399,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.6.6] - 2026-11-19
 
-### 修复 / Fixed
+### Fixed
 - **热重载生产回归修复（健壮性复查 P1）**：v0.6.5 的 `_reload()` 无条件短路返回 `_raw`，而生产中
   `_platform_cfg()` 读凭据会经 `_load()` 把磁盘配置固化进 `_raw`，导致样式热重载（#71）与既有
   `show_reasoning` 热重载（#17）在生产上永久失效。现 `_load()` 落盘时标记 `_raw_is_disk`，
@@ -423,7 +423,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.6.5] - 2026-11-13
 
-### 修复 / Fixed
+### Fixed
 - **消除 Hermes 核心补发的重复独立 reasoning post 消息**：Hermes 0.23+（#7251）在流式结束后会把 reasoning 作为独立消息补发到聊天；补丁器在卡片投递完成时自动清除 `agent_result["last_reasoning"]`，彻底避免卡外多一条重复的纯文本思考消息。
 - **卡片样式配置热重载（#71）**：`_streaming_sec` 接入 `_reload()` 结合 `(mtime_ns, size)` 动态重载，修改 `config.yaml` 样式配置后下一张新建卡片立刻按新样式渲染，无需重启网关。
 - **无色带标题栏与过程框折叠控制（#71）**：支持配置 `streaming.header.template: default` 关掉彩色标题栏，呈现干净清爽外观；支持 `streaming.process_expanded` 自由设定思考/工具过程框默认展开或折叠。
@@ -432,7 +432,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.6.4] - 2026-11-10
 
-### 修复 / Fixed
+### Fixed
 - **后台完成回执不截断父会话唤醒**（#58）：`on_background_completion` 呈现回执卡后返回 `False`，避免网关提前短路 `return True`，确保父会话正常接收完整子任务结果并唤醒后续模型调用。
 - **上下文压缩期间保留流式卡片**（#59）：`on_compression` 仅做状态观测而不提前把卡片设为终态，避免正常完成事件因卡片已关闭而退回到纯文本重复投递。
 - **Clarify 回调兼容性与冷启动韧性**（#62）：`_clarify_hook` 包装层支持任意形参透传 `(*args, **kwargs)`，完美兼容 Hermes 0.23 的批量问题签名；并在冷启动未绑定回调类时按需懒加载。
@@ -463,7 +463,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.6.2] - 2026-11-02
 
-### 新增 / Added
+### Added
 - **群聊非管理员工具隔离**（#55）：群聊里非管理员的轮次直接不下发写入/执行类工具集，
   Prompt 诱导再强也调不到不存在的 function calling（硬防御，与边界提示的软防御互补）。
   `gateway.group_security_boundary.enabled: true` 即生效：默认黑名单剔除
@@ -479,7 +479,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   按构建时工具集缓存，启用后需重启网关（或对群聊 `/new`）才收紧存量会话；本版新增
   注入点，升级必须重跑 `uninstall + install`。
 
-### 修复 / Fixed
+### Fixed
 - **完成态诊断日志补全树递归元素数**（#56）：新增 `count_elements_recursive`——飞书
   300305 校验的是全树递归节点总数，此前日志的 `card_elements` 只统计顶层
   （`len(body.elements)`），统一面板嵌套工具组/思考面板时严重低估（现场
@@ -490,7 +490,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.6.1] - 2026-10-31
 
-### 修复 / Fixed
+### Fixed
 - **委派（子任务）完成回执上屏网关内部标记行**（#54）：委派类后台完成事件（`delegate_task`
   子任务批次）走 `BG_COMPLETION` 通道时 `command` / `started_at` 等字段全空，
   `background_completion_text` 兜底取去包裹后的首行——但委派通知不是 `[IMPORTANT: …]`
@@ -514,7 +514,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.6.0] - 2026-10-29
 
-### 修复 / Fixed
+### Fixed
 - **reasoning 面板无长度上限打满飞书客户端渲染**（#52）：`stream_element` 是覆盖语义全文重发，
   reasoning 分支此前无 clamp，生产实测单次推送峰值 28.8KB、单轮累计 1.3MB，客户端每秒重绘
   20KB+ markdown 直至卡顿无响应。流式 reasoning 与完成态统一面板的 reasoning 全文现按尾部
@@ -536,7 +536,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   实际逻辑移入 `_watch_process`；`_find_bg_busy_suppress_site` 的宿主函数扩展为
   `("_watch_process", "_run_process_watcher")` 顺序查找。
 
-### 新增 / Added
+### Added
 - **流式刷新节流默认值调优为 500ms**：默认刷新间隔由 100ms 调整为 500ms（2 Hz），兼顾打字机流畅感与移动端/鸿蒙系统防卡顿闪退，大幅降低高频全卡重绘对客户端 UI 线程的压力；载荷自适应降频分档同步收拢为 ≥500ms 与 ≥800ms。
 - **Studio 暴露流式刷新节流设置**：前端流式设置卡片中新增「流式刷新节流（毫秒）」输入项，
   绑定 `streaming.flush_interval_ms`（默认 500ms，50~2000ms 范围）；增加兼顾打字机流畅感与移动端防卡顿的提示。
@@ -560,7 +560,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 cherry-pick 自本地补丁线 `local/0.5.9.4`（#47 / #49 / #50 实测反馈修复，作者已在部署上验证）：
 
-### 新增 / Added
+### Added
 - **提示单槽位 + 流式期即时可见**（#50 / #47）：提示改为单槽位（后到覆盖先到，同一时刻卡上最多一条，
   忙碌 / 重定向 / 后台回执共用）。建卡时提示画进真实流式元素（`fry_notice`），flush 新增「通知槽位
   同步」一步：目标文案与画在元素上的不一致就当场补一次元素更新（无可复用元素时在 loading 之前
@@ -574,7 +574,7 @@ cherry-pick 自本地补丁线 `local/0.5.9.4`（#47 / #49 / #50 实测反馈修
   session_key / started_at 登记，10 分钟窗口内命中即 `break` 跳过网关补发的 concise 纯文本；
   拿不到键、登记过期或插件禁用一律 False，网关照常发，功能无损降级。
 
-### 修复 / Fixed
+### Fixed
 - **一次重定向触发两次 on_interrupted**（#49）：REDIRECT 与 REDIRECT_RESOLVED 对同一事件各调一次，
   第二次到达时 `old_message_id` 已被换成刚建好的新会话（同 id），原幂等判据分不出来，会再建第二个
   会话、提示写进随后被 dispose 的那个。`on_interrupted` 增加按 `new_message_id` 的 2 秒去重窗口
@@ -608,7 +608,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 v0.5.8 实测反馈两连修：合成轮次的 `streamed=False` 抑制误报（#48）与后台完成通知接管（#47，0.5.8 release notes「尚未覆盖」项正式落地）。
 
-### 新增 / Added
+### Added
 - **后台完成通知接管**（#47）：新增可选注入点 `BG_COMPLETION`，挂在 `gateway/run_notifications.py`
   的 `_inject_watch_notification` 内部标记处理之前。watch/completion 通知不再以纯文本气泡直达
   （该路径不经过卡片管线，无 START 钩子可拦）：会话此刻有活跃卡（按 `session_key`，其次唯一
@@ -616,7 +616,7 @@ v0.5.8 实测反馈两连修：合成轮次的 `streamed=False` 抑制误报（#
   （`send_card_to_chat`，不 reply 已过期的触发消息 #52694）；都不可行时返回 False，Hermes 照常
   注入，无损降级。modular 布局自动发现 `gateway/run_notifications.py`（0.22.5 真实源码回归）。
 
-### 修复 / Fixed
+### Fixed
 - **合成轮次的 `streamed=False` 重复投递误报**（#48）：合成轮次（后台完成通知触发的回复轮）
   没有 `event_message_id`，`mark_stream_delivered` 此前拿到 None 导致谓词恒 False，网关误打
   `Normal final-send NOT suppressed` 警告。`mark_stream_delivered` 与 `stream_card_healthy`
@@ -634,7 +634,7 @@ v0.5.8 实测反馈两连修：合成轮次的 `streamed=False` 抑制误报（#
 
 v0.5.7 实测反馈两连修：#43 第二轮（连续打断、合成 id 回执、提示分区渲染）与 #46（长任务把飞书客户端渲染打满直至被系统杀掉）。
 
-### 新增 / Added
+### Added
 - **连续打断换卡**（#43 反馈）：新增可选注入点 `REDIRECT_RESOLVED`，挂在 `_steer` 解包后、忙碌回执 30s 防抖之前——同一回合连续第二次打断时回执被防抖吞掉，原 REDIRECT 锚点走不到，旧卡会停在半截；现在判定一成立就换卡，与回执锚点幂等。
 - **合成轮次 id 识别**（#43 反馈）：后台完成回执的 `["completion", ...]` 序列 id 不再按真实消息 reply（99992354 失败后标 FAILED），识别后卡片直接投聊天（send_card_to_chat），会话键保留原 id。
 - **网关流消费者投递标记**（#43 反馈）：答案增量进卡后把 `has_durably_delivered_text` 谓词挂到 Hermes 的 stream consumer 上，按 fry 卡片健康状态回答，消除 `Normal final-send NOT suppressed ... streamed=False` 重复投递警告；封卡失败时补标文本回退，最终回复仍由网关补发。
@@ -642,7 +642,7 @@ v0.5.7 实测反馈两连修：#43 第二轮（连续打断、合成 id 回执�
 - **按载荷自适应降频**（#46，默认开启的保护网）：每次 flush 载荷 >16KB 节流窗口放大到 ≥300ms、>40KB ≥500ms，卡片拆小后自动回落；永不低于用户配置的基准。
 - **工具面板只渲染最近 30 步**（#46）：header 保留总步数，更早的折叠成一行「…另有 N 步工具调用」；估算端按同一上限截取，长任务里卡片体积有上界，同时缓解 300305 与拆卡压力。
 
-### 修复 / Fixed
+### Fixed
 - **提示区展示位分区**（#43 反馈）：提示直接渲染 Hermes 原文，不再套「💡 提示」标签；忙碌回执 / 重定向这类「本轮进行中」的提示落卡片底部（footer 之前），后台回执这类「完成后」的通知留在顶部。
 - **重定向封卡清提示**（#43 反馈）：`on_interrupted` 收尾旧卡时清掉进行中提示，同一句话不再在新旧两卡各出现一遍；完成后的后台回执保留。
 
@@ -662,13 +662,13 @@ v0.5.7 实测反馈两连修：#43 第二轮（连续打断、合成 id 回执�
 
 修复工具面板元素记账（#41），长工具轮次不再静默撞 200 元素上限后整轮回落纯文本；忙碌回执 / 重定向 / 后台回执改为写进当前卡片（#43）。
 
-### 新增 / Added
+### Added
 - **提示消息入卡**（#43）：Hermes 在回合中合成的忙碌回执 / 重定向 / 后台回执不再另发纯文本，改为写进当前卡片的通知区（完成态卡顶 `💡 提示`，流式态建卡带最新一条）。文案完全沿用 Hermes 原文，插件不另写。
   - 归属解析沿用 `_sessions` / `_session_keys`：`message_id` → `session_key` → 唯一活跃卡；多卡且无标识时放弃，让 Hermes 照常发原文。
   - 重定向沿用 `on_interrupted` + `_interrupt_map` 换卡，旧卡收尾、新卡接手。
   - 新增 `BUSY_ACK` / `REDIRECT` 两个可选注入点：旧版 Hermes 缺锚点时跳过注入，`verify` 不报错。
 
-### 修复 / Fixed
+### Fixed
 - **工具面板增量恒为 0**（#41）：`_do_flush` 提前推进 `session.tool_panel_estimate`，批更新前的
   快照读到的已是新值，增量永远为 0，面板元素从不进 `element_count`，`ELEMENT_THRESHOLD` 主动拆卡
   一次也不触发。改为只在 `_do_batch_update` 成功后推进。
@@ -707,7 +707,7 @@ v0.5.7 实测反馈两连修：#43 第二轮（连续打断、合成 id 回执�
 
 日志降噪：回复目标消息已失效（99992354 / 1000023 / 231003 / 230011）不再打完整堆栈。
 
-### 修复 / Fixed
+### Fixed
 - **目标消息失效时日志被 traceback 刷屏**：后台任务完成通知（completion，`proc_xxx`）往原消息
   回卡片时，若原消息已删除/撤回/`open_message_id` 失效，飞书返回
   `99992354 not a valid open_message_id`。异常本已捕获并降级纯文本、功能无损，但
@@ -729,7 +729,7 @@ v0.5.7 实测反馈两连修：#43 第二轮（连续打断、合成 id 回执�
 
 修复 #37 无事件续轮回复投递两次；修复 #38 适配 Hermes 微模块重构（run_turn_progress / run_turn_persistence）。
 
-### 修复 / Fixed
+### Fixed
 - **无事件续轮的回复投递两次（纯文本 + 合成卡）**（#37）：0.5.3 的 `FOLLOWUP_DONE` 只在续轮
   结束后补卡，而无事件续轮（后台通知 / steer）在流式阶段没有 inbound id、插件没有会话 →
   `on_answer_delta` 返回 False → Hermes 走自己的纯文本流式投递，收尾再建合成卡就重复了。
@@ -764,7 +764,7 @@ v0.5.7 实测反馈两连修：#43 第二轮（连续打断、合成 id 回执�
 
 修复 #34 拆卡后工具面板 300313 抖动；修复 #35 排队续轮回复回退纯文本。
 
-### 修复 / Fixed
+### Fixed
 - **拆卡后工具面板批更新指向不存在的元素**（#34）：`split_tool_segment` 给拆出的新段分配
   `tools_{c}`，与 `_new_tool` 的共享面板 `tool_panel` 不一致——卡片上不存在该元素，批更新
   必报 `300313 not find elementID`，回滚重建后下一轮又回落，形成「失败 → 重建 → 再失败」
@@ -800,7 +800,7 @@ v0.5.7 实测反馈两连修：#43 第二轮（连续打断、合成 id 回执�
 
 修复 #32：收尾闸门打回重写时卡片正文保留旧稿。
 
-### 修复 / Fixed
+### Fixed
 - **闸门打回后旧稿残留卡片**（#32）：答案被 Hermes 收尾闸门打回重写时，流式旧稿已写进
   ANSWER 段，完成钩子只在「完成文本是流式段后缀」时去重，段首旧稿被当作合法历史保留，
   封卡后正文出现「旧稿 + 定稿」两段。新增 `answer_rewritten` 替换信号一路透传：网关完成
@@ -820,7 +820,7 @@ v0.5.7 实测反馈两连修：#43 第二轮（连续打断、合成 id 回执�
 - **流式处理链 LRU 缓存**（`prepare_streaming_markdown`）：引入 `@lru_cache(maxsize=128)` 缓存标题降级、表格压缩与未闭合截断处理结果，大幅减少高频 flush 期间大文本的重复正则替换与解析开销。
 - **FlushController 任务生命周期追踪**：保留后台 `asyncio.Task` 强引用（`_pending_flush_tasks`），防止 Python GC 回收未决任务；`wait_for_flush` 同步等待全部后台任务完成。
 
-### 修复 / Fixed
+### Fixed
 - **Windows 路径跨平台测试断言**（`tests/test_paths.py`）：修复反斜杠路径与正斜杠标签比较差异，全套 812 个测试全绿。
 
 ---
@@ -830,7 +830,7 @@ v0.5.7 实测反馈两连修：#43 第二轮（连续打断、合成 id 回执�
 集中修复 @849506054 报告的 6 条 issue（#17–#22，全部带实测数据与根因定位）；
 版本号直接落在 0.5.0，中间的 0.4.8–0.4.11 未单独发布。
 
-### 修复 / Fixed
+### Fixed
 - **reasoning delta 拖慢长回复 87–262s**（#17）：`on_reasoning()` 每个 delta 都重读并
   `yaml.safe_load` 整份 config.yaml（20.8KB ≈ 64.6ms/次，py-spy 采样 68% 时间停在
   `_reload`）。`PluginConfig._reload()` 改为以 `(mtime_ns, size)` 为键缓存解析结果——配置
@@ -872,7 +872,7 @@ v0.5.7 实测反馈两连修：#43 第二轮（连续打断、合成 id 回执�
   同一公式的 `max(24px, calc((100vw - max-width)/2 + 24px))` 左边距（960/1380 两档
   断点同步），并加 `max-width` 防窄屏溢出。
 
-### 新增 / Added
+### Added
 - **Studio 界面中英文 i18n**：顶栏新增语言切换按钮（主题切换左侧，`fry-lang`
   localStorage 记忆；`?lang=en` / `#lang=en` 调试直切不写存储）。新增
   `studio/web/js/i18n.js` 声明式字典模块（`data-i18n` textContent /
@@ -904,7 +904,7 @@ v0.5.7 实测反馈两连修：#43 第二轮（连续打断、合成 id 回执�
   `card_elements`（完成态重建卡片真实元素数，含长文切块二次膨胀）与 `tracked`
   （流式期追踪估算）两个字段——两条日志配对即可定位低估来自流式估算还是完成态重建。
 
-### 新增 / Added
+### Added
 - **封卡失败整卡降级替换**（#22 请求 3）：3 次 `complete` 重建均失败（典型 300305）
   后，在 loading 清理与 `close_streaming` 之外追加一步：用
   `build_overflow_fallback_card()`（红色 header + 双语提示）整卡替换失控的流式卡，
@@ -924,7 +924,7 @@ v0.5.7 实测反馈两连修：#43 第二轮（连续打断、合成 id 回执�
 
 ## [0.4.6] - 2026-09-29
 
-### 新增 / Added
+### Added
 - **Studio 字段 chips 拖动排序**：footer 与统一面板两组字段 chips 支持按住拖动调整顺序
   （原生 HTML5 Drag & Drop，无依赖）；保存按容器内实际顺序写入 `streaming.footer.fields` /
   `display.platforms.feishu.panel_fields`（替代原先固定 FIELD_ORDER 排序）；重新打开 Studio
@@ -935,7 +935,7 @@ v0.5.7 实测反馈两连修：#43 第二轮（连续打断、合成 id 回执�
 
 ## [0.4.5] - 2026-09-29
 
-### 新增 / Added
+### Added
 - **包首发 PyPI**：[pypi.org/project/hermes-fry-cards](https://pypi.org/project/hermes-fry-cards) —
   支持 `pip install hermes-fry-cards` 直接安装（升级 `pip install -U hermes-fry-cards`），
   安装后仍需 `verify` → `install` 注入并重启网关。
@@ -962,7 +962,7 @@ v0.5.7 实测反馈两连修：#43 第二轮（连续打断、合成 id 回执�
 
 ## [0.4.3] - 2026-09-28
 
-### 修复 / Fixed
+### Fixed
 - **Studio「面板 header 字段」chips 点击无反应** — 0.4.2 新增的统一面板字段选择区漏绑
   click 事件（footer 字段区已有），点击无法切换选中态；补齐事件绑定，勾选/取消恢复正常，
   保存排序（PANEL_FIELD_ORDER）与 `display.platforms.feishu.panel_fields` 写入链路不变。
@@ -971,7 +971,7 @@ v0.5.7 实测反馈两连修：#43 第二轮（连续打断、合成 id 回执�
 
 ## [0.4.2] - 2026-09-28
 
-### 新增 / Added
+### Added
 - **footer 新增 `speed`（tok/s）与 `cache`（缓存命中 %）字段** — 口径与 Hermes CLI 状态栏一致：
   速度 = 滚动近 10 次 API 调用 `sum(output)/sum(latency)` 纯生成吞吐（剔除工具执行时间）；
   命中率 = `cache_read / prompt_tokens`（prompt 已含缓存，同 `turn_usage.py` 归一化）。
@@ -989,7 +989,7 @@ v0.5.7 实测反馈两连修：#43 第二轮（连续打断、合成 id 回执�
 - **上下文显示格式 `bar`/`block` 支持面板 header 复用** — 面板 context 渲染与 footer
   共用 `_context_progress_bar` 等助手，`block`/`block_text` 废弃样式照旧回落。
 
-### 修复 / Fixed
+### Fixed
 - **Studio footer 字段白名单缺 `speed`/`cache`** — GUI 勾选新字段保存会被 400 拒绝；
   `_FOOTER_FIELDS` 校验白名单补齐（含测试回归）。
 
@@ -1010,7 +1010,7 @@ v0.5.7 实测反馈两连修：#43 第二轮（连续打断、合成 id 回执�
   取代硬编码网段；非白名单来源照旧 403；README / README.en 补「Studio 可写
   config.yaml 与飞书凭据，别做端口转发或公网暴露」警告与 `--host 127.0.0.1` 回退方式。
 
-### 修复 / Fixed
+### Fixed
 - **完成态卡片丢失最终答案**（[#13](https://github.com/techysy/hermes-fry-cards/issues/13)）—
   多工具回合中工具间旁白形成 ANSWER 段后，完成态注入被旧 guard 整体跳过；现改为完成态答案
   追加为新 ANSWER 段（保住交错时间线），`endswith` 去重 + 完成重试防重放。
@@ -1028,7 +1028,7 @@ v0.5.7 实测反馈两连修：#43 第二轮（连续打断、合成 id 回执�
   `streaming.completion_notice` / `completion_notice_text`（默认关）：卡片收尾后以回复形式
   发送「回答结束 · 耗时」短通知（CardKit 更新不触发飞书提醒的兜底）。
 
-### 新增 / Added
+### Added
 - **Studio systemd 用户服务模板** — 新增 `systemd/hermes-fry-cards-studio.service`，支持登录/系统启动后自动启动、异常退出自动重启和 `journalctl` 日志；默认监听 `0.0.0.0:8765`（本机 `127.0.0.1:8765`），不会自动打开浏览器。
 - **Studio 自启文档** — README 与英文文档补充安装、启用、状态检查和日志查看命令。
 - `TestWildcardBindDefaults`：守住三处默认绑 `0.0.0.0`（CLI / `run_studio_server` / systemd 模板）
@@ -1054,7 +1054,7 @@ v0.5.7 实测反馈两连修：#43 第二轮（连续打断、合成 id 回执�
 - **工具面板标题状态感知（生成中「工具执行中」 vs 终态「工具执行」）** —
   流式生成阶段工具折叠面板标题为 `🔧 工具执行中 · N 步`，卡片生成完毕后自动转为 `🔧 工具执行 · N 步 (Xs)`。
 
-### 新增 / Added
+### Added
 - **Markdown 防爆引擎**（借鉴 [aiduPOP](https://github.com/monkey2jack/aiduPOP) 贝氏降级引擎）—
   - **无损表格压缩**：超限表格（>5）不再包装为代码块，改为 fence 感知扫描后压缩为
     「**Table N · Row M**」字段列表，内容完整保留且可读性更好；inline code/转义中的竖线
@@ -1108,14 +1108,14 @@ v0.5.7 实测反馈两连修：#43 第二轮（连续打断、合成 id 回执�
 
 ## [0.3.3] - 2026-09-12
 
-### 新增 / Added
+### Added
 - **Clarify 选项按钮卡片**（[#7](https://github.com/techysy/hermes-fry-cards/pull/7)，感谢 @iMissNan）—
   补齐飞书适配器缺失的 `send_clarify` 原生交互（官方 `base.py` 明确「有原生按钮的平台 SHOULD override」）：
   单选 = 每选项一个按钮 + 「✏️ 其他」；多选 = toggle 勾选框 + 「提交选择」+ 「其他」；
   点击后就地变绿显示「✅ 已收到你的选择」；「其他」→ 卡片切换为输入态（form 容器内嵌 input，飞书 V6.8+）→
   提交后解出自定义文本。防呆：本体若未来原生实现 `send_clarify`，`verify` 会拒绝注入。
 
-### 修复 / Fixed
+### Fixed
 - **审批卡片点击无反应（鉴权误用群准入策略）**（[#7](https://github.com/techysy/hermes-fry-cards/pull/7)）—
   症状：命令审批卡点「允许/拒绝」无反应，日志 `Unauthorized approval click`。
   根因：本体 `_handle_approval_card_action` 用 `_allow_group_message`（群消息**准入策略**，管群里谁能发言）
@@ -1140,12 +1140,12 @@ v0.5.7 实测反馈两连修：#43 第二轮（连续打断、合成 id 回执�
 
 ## [0.3.2] - 2026-09-12
 
-### 新增 / Added
+### Added
 - **聊天类型过滤 `streaming.chat_types`** — 按 `source.chat_type` 控制哪些聊天类型发流式卡片（[#6](https://github.com/techysy/hermes-fry-cards/pull/6)，感谢 @JasonXX89）：
   缺省全部类型都发（保持向后兼容）；显式给出列表后，仅列表内类型发卡片，其余（如群聊）回落纯文本。
   典型用法 `chat_types: [dm]` → 群聊不发卡片、私聊正常。需重启网关生效。
 
-### 修复 / Fixed
+### Fixed
 - **无 message_id 轮次卡片丢失退化为纯文本轰炸**（[#4](https://github.com/techysy/hermes-fry-cards/pull/4)，感谢 @iMissNan）—
   三处根因修复：① `on_message_started` 在 message_id 为空但有 chat_id 时创建 `synthetic` 会话，
   卡片经 `send_card_to_chat` 直接投递到聊天（不再依赖回复真实消息）；② 全部 delta/complete hook 透传
@@ -1167,7 +1167,7 @@ v0.5.7 实测反馈两连修：#43 第二轮（连续打断、合成 id 回执�
 
 ## [0.3.1] - 2026-09-11
 
-### 修复 / Fixed
+### Fixed
 - **兼容 Hermes 0.21.1 的 queued follow-up 返回形态**（[#8](https://github.com/techysy/hermes-fry-cards/issues/8)，感谢群友 淼淼 和 思如 反馈定位）—
   0.21.1 在 `_run_agent_queued_followup` 里把 `return _preserve_queued_followup_history_offset(result, followup_result)`
   改为先赋值 `merged` 再补 `queued_terminal_inbound_id` 后 return，插件的精确行匹配 verify 失败。
@@ -1179,7 +1179,7 @@ v0.5.7 实测反馈两连修：#43 第二轮（连续打断、合成 id 回执�
 
 ## [0.3.0] - 2026-09-07
 
-### 新增 / Added
+### Added
 - **快捷回复去标题开关 `header.min_duration`** — 完成态卡片顶部状态栏可按耗时条件隐藏：
   当本次回复**无工具调用且耗时小于阈值**（秒）时，不显示顶部 `✅ 已完成` 状态栏（快回复更干净）；
   正常耗时任务或带工具调用照常显示。`0`（默认）= 不启用，行为不变。
@@ -1193,7 +1193,7 @@ v0.5.7 实测反馈两连修：#43 第二轮（连续打断、合成 id 回执�
 
 ## [0.2.0] - 2026-09-05
 
-### 新增 / Added
+### Added
 - **Hermes 0.21 modular 网关布局支持**（外部 PR #2 by moliyjin-521）— 自动识别 0.21 拆分后的
   `run_inbound.py` / `run_turn.py` / `run_turn_runner.py` / `run_busy.py` 布局，把 15 个 hook
   分布到各拆分文件；同时 patch 新的 `cron/scheduler_delivery.py`，并保留 legacy
@@ -1213,7 +1213,7 @@ v0.5.7 实测反馈两连修：#43 第二轮（连续打断、合成 id 回执�
 - CLI `status` 命令读取 Hermes profile `.env`（`load_dotenv`）— 与网关启动器一致，
   裸插件 CLI 不再把已持久化的有效凭据误报为缺失
 
-### 修复 / Fixed
+### Fixed
 - **seal/complete 失败时删除 loading 图标** — 卡片不再残留「处理中」状态
 - **修正 4 个从未通过的陈旧测试** — 对齐合并统一面板后的实际行为（统一面板标识、
   footer 元素、element_count 会计语义），全量 519 测试通过 / 0 失败
