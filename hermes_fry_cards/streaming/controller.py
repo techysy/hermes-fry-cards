@@ -1033,6 +1033,67 @@ class StreamingController:
             return "failed"
         return "split"
 
+    async def _split_completion_overflow(self, session: CardSession, *, all_tool_steps: list) -> bool:
+        """完成态整卡超过飞书元素硬上限时拆卡。
+
+        取「当前卡里能装下的最早一段段落」封成旧卡的成品卡（同流式拆卡的
+        create → seal → set_card 顺序），新卡接剩下的段落，由调用方重建并收尾。
+        返回 False = 没拆（没卡/已禁用拆卡/单段就超限/新建卡失败），调用方走
+        既有的剥面板兜底。
+        """
+        segment_state = session.segment_state
+        if segment_state is None or not session.card_id or session.split_disabled:
+            return False
+        segments = segment_state.segments
+        start = session.split_index
+        if start >= len(segments):
+            return False
+        best = None
+        for k in range(start + 1, len(segments) + 1):
+            seal_card = build_complete_card(
+                segments=segments[start:k],
+                all_tool_steps=all_tool_steps,
+                footer_data=session.footer,
+                footer_fields=[],
+                footer_show_label=False,
+                footer_enabled=False,
+                panel_fields=self._cfg.panel_fields,
+                panel_expanded=self._cfg.panel_expanded,
+                panel_text_size=self._cfg.panel_text_size,
+                header_enabled=False,
+                body_text_size=self._cfg.body_text_size,
+                show_tool_use=self._cfg.show_tool_use,
+                width_mode=self._cfg.width_mode,
+            )
+            if count_elements_recursive(seal_card) > ELEMENT_THRESHOLD:
+                break
+            best = k
+        if best is None or best >= len(segments):
+            return False
+        new_card = await self._create_streaming_card(session)
+        if new_card is None:
+            session.split_disabled = True
+            return False
+        old_card_id = session.card_id
+        chunk = [s for s in segments[start:best] if s.created]
+        await self._seal_current_card(session, chunk, card_id=old_card_id)
+        new_card_id, new_msg_id = new_card
+        session.set_card(card_id=new_card_id, card_msg_id=new_msg_id)
+        self._track_live_card(session)
+        session.element_count = 1  # loading element
+        session.notice_element_count = 0
+        session.sequence = 1
+        session.tool_panel_created = False
+        session.tool_panel_estimate = 0
+        session.split_index = best
+        for seg in segments[best:]:
+            seg.created = False
+        _logger.info(
+            "CardKit completion split: msg=%s old_card=%s split_idx=%d new_card=%s",
+            session.message_id[:12], old_card_id[:12], best, new_card_id[:12],
+        )
+        return True
+
     async def _seal_current_card(
         self,
         session: CardSession,
@@ -1374,27 +1435,41 @@ class StreamingController:
         # 展示位拆分（#43 反馈）：后台回执等完成后通知在顶部，忙碌/重定向等
         # 进行中提示落底部（footer 之前）。记账仍按总条数。
         top_notices, progress_notices = _split_notice_slots(session)
-        card = build_complete_card(
-            segments=active_segments,
-            all_tool_steps=all_tool_steps,
-            footer_data=session.footer,
-            is_error=is_error,
-            is_aborted=is_aborted,
-            footer_fields=self._cfg.footer_fields,
-            footer_show_label=self._cfg.footer_show_label,
-            footer_enabled=self._cfg.footer_enabled,
-            footer_text_size=self._cfg.footer_text_size,
-            panel_fields=self._cfg.panel_fields,
-            panel_expanded=self._cfg.panel_expanded,
-            panel_text_size=self._cfg.panel_text_size,
-            header_enabled=self._complete_header_enabled(session, all_tool_steps),
-            header_template=self._cfg.header_template,
-            body_text_size=self._cfg.body_text_size,
-            show_tool_use=self._cfg.show_tool_use,
-            width_mode=self._cfg.width_mode,
-            notices=top_notices,
-            progress_notices=progress_notices,
-        )
+        def _build_complete(segs):
+            return build_complete_card(
+                segments=segs,
+                all_tool_steps=all_tool_steps,
+                footer_data=session.footer,
+                is_error=is_error,
+                is_aborted=is_aborted,
+                footer_fields=self._cfg.footer_fields,
+                footer_show_label=self._cfg.footer_show_label,
+                footer_enabled=self._cfg.footer_enabled,
+                footer_text_size=self._cfg.footer_text_size,
+                panel_fields=self._cfg.panel_fields,
+                panel_expanded=self._cfg.panel_expanded,
+                panel_text_size=self._cfg.panel_text_size,
+                header_enabled=self._complete_header_enabled(session, all_tool_steps),
+                header_template=self._cfg.header_template,
+                body_text_size=self._cfg.body_text_size,
+                show_tool_use=self._cfg.show_tool_use,
+                width_mode=self._cfg.width_mode,
+                notices=top_notices,
+                progress_notices=progress_notices,
+            )
+
+        card = _build_complete(active_segments)
+        # 完成态整卡超飞书元素硬上限（200，300305）：先在段落边界拆卡，而不是
+        # 剥掉整个思考/工具面板。流式期估算偏低没拆成，整卡重建时递归元素数
+        # （含统一面板里嵌套的思考/工具子元素）会直接越限。
+        if count_elements_recursive(card) > ELEMENT_THRESHOLD and len(active_segments) > 1:
+            for _ in range(8):
+                if not await self._split_completion_overflow(session, all_tool_steps=all_tool_steps):
+                    break
+                active_segments = session.active_segments()
+                card = _build_complete(active_segments)
+                if count_elements_recursive(card) <= ELEMENT_THRESHOLD:
+                    break
 
         streaming_closed = getattr(session, "stream_closed", False)
         panel_dropped = False
