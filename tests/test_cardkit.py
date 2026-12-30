@@ -262,6 +262,30 @@ class TestSplitLongText:
         text = "a" * 2400
         assert len(_split_long_text(text)) == 1
 
+    def test_code_block_fence_closed_and_reopened_per_chunk(self) -> None:
+        lines = [f"{i:4d} | kv_nav_radio_info_ac_update_ch_util_avg line" for i in range(120)]
+        text = "```text\n" + "\n".join(lines) + "\n```"
+        parts = _split_long_text(text, limit=1000)
+        assert len(parts) > 1
+        for part in parts:
+            assert part.count("```") == 2
+            assert part.startswith("```text")
+            assert part.rstrip().endswith("```")
+
+    def test_tilde_fence_reopened(self) -> None:
+        lines = ["~~~" + "x" * 40 for _ in range(60)]
+        text = "~~~~\n" + "\n".join(lines) + "\n~~~~"
+        parts = _split_long_text(text, limit=800)
+        assert len(parts) > 1
+        for part in parts:
+            assert part.count("~~~~") == 2
+
+    def test_prose_after_closed_block_not_fenced(self) -> None:
+        code = "```\n" + "\n".join(["code line " * 8] * 60) + "\n```"
+        text = code + "\n\n" + "\n\n".join(["普通段落 " * 40] * 8)
+        parts = _split_long_text(text, limit=900)
+        assert parts[-1].count("```") == 0
+
 
 # --- 工具面板 ---
 
