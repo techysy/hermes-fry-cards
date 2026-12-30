@@ -851,6 +851,36 @@ class StreamCardController(StreamingController):
             return False
         return self._on_thinking_segment(session, text)
 
+    def on_interim_already_delivered(
+        self, *, message_id: str, text: str, session_key: str | None = None
+    ) -> bool:
+        """already_streamed 的 interim 文本若已在卡片上，吞掉避免核心卡外重发.
+
+        #T-345：平台级 show_reasoning: true 使核心 _reasoning_leads=True →
+        want_stream_deltas=False → 流消费者 stream_deltas_enabled=False。工具调用前
+        的过渡语经 delta 回调（on_answer）进了卡片的 answer 段，但 1.0.0 的
+        interim_assistant_cb 在 already_streamed=True 且 stream_deltas_enabled=False
+        时走 on_commentary 独立发一条 → 卡外重复（截图里卡下那条灰块）。这里在卡上
+        查到这段文本（是某个 answer 段的前缀或等值）就返回 True，注入块直接 return，
+        核心不再发。判据用前缀/等值而非子串：避免误吞尚未完整进卡的文本。
+        """
+        if not self.enabled:
+            return False
+        session = self._resolve_session(message_id, session_key)
+        if session is None or session.guard.should_skip("on_interim_already_delivered"):
+            return False
+        if session.segment_state is None:
+            return False
+        normalized = re.sub(r"\s+", " ", text).strip()
+        if not normalized:
+            return False
+        for seg in session.segment_state.segments:
+            if seg.type == "answer":
+                seg_text = re.sub(r"\s+", " ", seg.text).strip()
+                if seg_text == normalized or seg_text.startswith(normalized):
+                    return True
+        return False
+
     def on_reasoning(self, *, message_id: str, text: str, session_key: str | None = None) -> bool:
         """Native model reasoning delta (incremental append)."""
         if not self.enabled:

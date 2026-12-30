@@ -2408,6 +2408,66 @@ class TestOnThinking:
         assert session.segment_state.segments[0].type == "reasoning"
 
 
+class TestOnInterimAlreadyDelivered:
+    """#T-345：already_streamed 的 interim 文本已在卡上 → 吞掉，不卡外重发."""
+
+    def test_text_already_on_card_returns_true(self) -> None:
+        """卡上 answer 段文本与 interim 文本等值 → True（吞掉）."""
+        ctrl = _setup_ctrl()
+        session = _make_session("msg_inte")
+        session.segment_state.on_answer_delta("今天已经是 12-12 了，查距离和天气：")
+        ctrl._sessions["msg_inte"] = session
+
+        assert ctrl.on_interim_already_delivered(
+            message_id="msg_inte", text="今天已经是 12-12 了，查距离和天气："
+        ) is True
+
+    def test_card_text_is_prefix_returns_true(self) -> None:
+        """卡上 answer 段是 interim 文本的超集（immediately after delta 前缀）→ True."""
+        ctrl = _setup_ctrl()
+        session = _make_session("msg_inte2")
+        session.segment_state.on_answer_delta("今天已经是 12-12 了，查距离和天气：")
+        ctrl._sessions["msg_inte2"] = session
+
+        # 卡上已含完整文本，interim 传的是更短的前缀
+        assert ctrl.on_interim_already_delivered(
+            message_id="msg_inte2", text="今天已经是 12-12 了"
+        ) is True
+
+    def test_text_not_on_card_returns_false(self) -> None:
+        """卡上没有这段文本 → False（放行，核心照常投递）."""
+        ctrl = _setup_ctrl()
+        session = _make_session("msg_inte3")
+        session.segment_state.on_answer_delta("其他完全不同的文字")
+        ctrl._sessions["msg_inte3"] = session
+
+        assert ctrl.on_interim_already_delivered(
+            message_id="msg_inte3", text="今天已经是 12-12 了，查距离和天气："
+        ) is False
+
+    def test_empty_text_returns_false(self) -> None:
+        ctrl = _setup_ctrl()
+        session = _make_session("msg_inte4")
+        ctrl._sessions["msg_inte4"] = session
+
+        assert ctrl.on_interim_already_delivered(message_id="msg_inte4", text="  ") is False
+
+    def test_no_session_returns_false(self) -> None:
+        ctrl = _setup_ctrl()
+        assert ctrl.on_interim_already_delivered(message_id="nonexistent", text="some text") is False
+
+    def test_whitespace_normalized(self) -> None:
+        """卡上与 interim 的空白差异（换行/多空格）不影响判定."""
+        ctrl = _setup_ctrl()
+        session = _make_session("msg_inte5")
+        session.segment_state.on_answer_delta("今天\n是\n12-12，查天气：")
+        ctrl._sessions["msg_inte5"] = session
+
+        assert ctrl.on_interim_already_delivered(
+            message_id="msg_inte5", text="今天 是 12-12，查天气："
+        ) is True
+
+
 class TestCardShowReasoningOverride:
     """卡片级 streaming.show_reasoning 覆盖（外部反馈：本地模型防泄漏与 💭 面板解耦）."""
 

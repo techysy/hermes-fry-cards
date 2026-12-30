@@ -650,6 +650,9 @@ class TestApplyRemove:
         assert "_lark_run_current = ctx._run_still_current" in content
         assert "on_answer_delta(message_id=_lark_message_id" in content
         assert "on_thinking_delta(message_id=_lark_message_id" in content
+        assert "on_interim_already_delivered(" in content
+        assert "message_id=_lark_message_id, text=text, session_key=_lark_session_key" in content
+        assert "already_streamed and _lark_run_current()" in content
         assert "on_reasoning_delta(message_id=_lark_message_id" in content
         assert "on_background_deliver(" in content
         assert "_bg_preview = prompt[:60] + ('...' if len(prompt) > 60 else '')" in content

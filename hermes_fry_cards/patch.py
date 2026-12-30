@@ -802,6 +802,18 @@ def on_thinking_delta(*, ctrl: Any, message_id: str, text: str, session_key: str
 
 
 @_safe_hook(default_return=False, log_level="debug")
+def on_interim_already_delivered(*, ctrl: Any, message_id: str, text: str, session_key: str | None = None) -> bool:
+    """[注入点 5b] _interim_assistant_cb 的 already_streamed 兜底.
+
+    #T-345：1.0.0 在流消费者 stream_deltas_enabled=False（平台级
+    show_reasoning: true 触发）时，对 already_streamed=True 的 interim 走
+    on_commentary 独立发一条，而这段文本已被 delta 回调写进卡片 → 卡外重复。
+    返回 True 表示「这段文本已经在卡上」，注入块直接 return，核心不再发。
+    """
+    return bool(ctrl.on_interim_already_delivered(message_id=message_id, text=text, session_key=session_key))
+
+
+@_safe_hook(default_return=False, log_level="debug")
 def on_reasoning_delta(*, ctrl: Any, message_id: str, text: str, session_key: str | None = None) -> bool:
     """[注入点 6] reasoning_callback — native model reasoning delta."""
     return bool(ctrl.on_reasoning(message_id=message_id, text=text, session_key=session_key))

@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [Unreleased]
+## [0.7.9] - 2026-12-30
 
 ### 修复 / Fixed
 
@@ -23,6 +23,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   写进当轮最终回答（「另外，前面我说…是我域名拼错了，抱歉」）。封卡前对最后一段
   answer 做收尾清理——只删同时带「自指上一轮我说」+「更正/拼错/抱歉」的末尾独白段，
   结论正文与正常的道歉/补充话术一律不动；流式增量阶段不拦，避免半句误删。
+
+- **平台级 show_reasoning 为 true 时卡外不再重发过渡语**：Hermes 1.0.0 在平台级
+  `display.platforms.feishu.show_reasoning: true` 时走 `_reasoning_leads` 路径，流消费者的
+  `stream_deltas_enabled=False`；工具调用前的过渡语（「今天已经是 12-12 了…查距离和天气：」）
+  已由 delta 回调写进卡片，但 interim 回调对 `already_streamed=True` 的文本改走
+  `on_commentary` 独立发一条，导致卡下多一条与卡片首段重复的灰块（T-345 截图）。现在
+  fry 在 interim 回调里增加兜底：`already_streamed=True` 时查这段文字是否已在卡片 answer
+  段上（前缀或等值，空白归一化），在卡上就吞掉、直接 return，核心不再卡外重发；查不到
+  则照常放行，真正需要送达的过渡语不受影响。与平台级开关解耦，开不开都不会漏。
 
 ### 新增 / Added
 
