@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.8.0] - 2026-12-30
+
+### 修复 / Fixed
+
+- **长回合不再被新消息误剪**（#72，@Resurrection2981）：会话剪枝原来按 `created_at` 判
+  空闲——一轮对话只要跑超过 `card_ttl_sec`（默认 10 分钟），同 profile 下任意新消息触发
+  `_prune_stale_sessions` 就会把还在流式输出的卡片会话剪掉，收尾找不到会话，卡片永远停在
+  「处理中」、终稿退回纯文本。现在 `CardSession` 记录 `last_activity_at`（每次事件命中
+  会话即刷新），剪枝按最近活动时间判空闲，长回合不再被打断。
+
+- **长回答切块时代码块围栏保持完整**（#75，@Resurrection2981）：超长文本按段落切块时，
+  切点落在代码块内部会把同一个代码块拆成几段普通文本渲染。现在切块后做围栏再平衡：
+  块尾补闭合围栏、下一块开头按原围栏（含语言标识）重开，代码块跨块也不再散架。
+
+- **完成态整卡超飞书元素上限时按段落边界拆卡**（#73，@Resurrection2981）：整卡重建撞
+  300305 元素硬上限时，原来直接剥掉统一面板重试（思考/工具面板丢失）。现在先尝试按
+  段落边界把「当前卡装得下的最早一段」封成旧卡成品（同流式拆卡的 create → seal →
+  set_card 顺序），新卡接剩余段落——思考/工具面板保留；单段本身就超限时退回既有
+  剥面板兜底，不会无限拆。
+
+- **合并收尾**：`test_followup_completion` 补 `card_delivery=None` 断言（#74 给
+  `on_message_started` 加了新参数）；`_build_complete` 内嵌函数补类型注解。
+
+### 新增 / Added
+
+- **宿主卡片投递钩子 `fry_card_delivery`**（#74，@Resurrection2981）：宿主适配器可实现
+  `fry_card_delivery(event)` 返回 async `(card_id) -> message_id` 回调，接管本轮卡片投递
+  （首卡、拆卡新卡、合成轮次、中断重定向新卡）——例如把卡片落回飞书话题。返回 None 则
+  照旧走插件默认的 reply / 直接发。接口版本常量 `CARD_DELIVERY_API = 1`。
+
 ## [0.7.9] - 2026-12-30
 
 ### 修复 / Fixed
