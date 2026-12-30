@@ -433,22 +433,47 @@ def optimize_markdown_style(text: str) -> str:
 
 
 def _split_long_text(text: str, limit: int = _MAX_CHUNK_CHARS) -> list[str]:
-    """将超长文本按段落/换行拆分为多个不超过 limit 字符的块."""
+    """将超长文本按段落/换行拆分为多个不超过 limit 字符的块.
+
+    每块是一个独立的 markdown 元素：切点落在代码块内部时，本块末尾补闭合围栏、
+    下一块开头按原围栏（含语言）重开，否则代码块会被拆成几段普通文本。
+    """
     if len(text) <= limit:
         return [text]
-    chunks: list[str] = []
+    raw: list[str] = []
     while text:
         if len(text) <= limit:
-            chunks.append(text)
+            raw.append(text)
             break
         cut = text.rfind("\n\n", 0, limit)
         if cut < limit // 2:
             cut = text.rfind("\n", 0, limit)
         if cut < limit // 2:
             cut = limit
-        chunks.append(text[:cut])
+        raw.append(text[:cut])
         text = text[cut:].lstrip("\n")
-    return chunks
+    return _rebalance_fences(raw)
+
+
+def _rebalance_fences(chunks: list[str]) -> list[str]:
+    """跨块的代码块：块尾补闭合围栏，下一块开头重开同一围栏."""
+    out: list[str] = []
+    open_line = ""  # 当前未闭合围栏的开头行（如 ```text），空 = 不在代码块里
+    marker = ("", 0)
+    for chunk in chunks:
+        body = f"{open_line}\n{chunk}" if open_line else chunk
+        for line in chunk.split("\n"):
+            if open_line:
+                if _is_fence_closing(line, *marker):
+                    open_line, marker = "", ("", 0)
+            else:
+                opening = _fence_opening(line)
+                if opening:
+                    open_line, marker = line.strip(), opening
+        if open_line:
+            body = f"{body.rstrip(chr(10))}\n{marker[0] * marker[1]}"
+        out.append(body)
+    return out
 
 
 def truncate_unclosed_markdown(text: str) -> str:
