@@ -1441,7 +1441,7 @@ class StreamingController:
         # 展示位拆分（#43 反馈）：后台回执等完成后通知在顶部，忙碌/重定向等
         # 进行中提示落底部（footer 之前）。记账仍按总条数。
         top_notices, progress_notices = _split_notice_slots(session)
-        def _build_complete(segs):
+        def _build_complete(segs: list) -> dict:
             return build_complete_card(
                 segments=segs,
                 all_tool_steps=all_tool_steps,

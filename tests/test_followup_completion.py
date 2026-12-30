@@ -111,6 +111,7 @@ def test_precreate_creates_card_when_none_exists() -> None:
         ) == "syn-new"
     ctrl.on_message_started.assert_called_once_with(
         message_id=None, chat_id="oc_1", chat_type="p2p", anchor_id=None, session_key="agent:main:f",
+        card_delivery=None,
     )
 
 
