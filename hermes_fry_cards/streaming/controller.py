@@ -198,7 +198,10 @@ class StreamingController:
                 notice=notice_text,
             )
             card_id = await self._client.cardkit_create(card)
-            if session.synthetic:
+            if session.card_delivery is not None:
+                # 宿主接管卡片投递（例如飞书话题：卡片要落回原话题）
+                card_msg_id = await session.card_delivery(card_id)
+            elif session.synthetic:
                 # 合成轮次（后台通知/clarify 恢复）无真实消息可回复，卡片直接投递到聊天
                 card_msg_id = await self._client.send_card_to_chat(
                     chat_id=session.chat_id,
@@ -1189,7 +1192,10 @@ class StreamingController:
                 notice=notice_text,
             )
             new_card_id = await self._client.cardkit_create(card)
-            if session.synthetic:
+            if session.card_delivery is not None:
+                # 宿主接管卡片投递：拆卡新卡同样走宿主的投递回调
+                new_msg_id = await session.card_delivery(new_card_id)
+            elif session.synthetic:
                 # 合成轮次无真实消息可回复，拆卡后新卡直接投递到聊天
                 new_msg_id = await self._client.send_card_to_chat(
                     chat_id=session.chat_id,

@@ -669,6 +669,7 @@ class StreamCardController(StreamingController):
         *,
         anchor_id: str | None = None,
         session_key: str | None = None,
+        card_delivery: Any = None,
     ) -> None:
         """统一 session 注册入口：维护 _sessions（message_id + anchor 别名）与 _session_keys.
 
@@ -686,6 +687,8 @@ class StreamCardController(StreamingController):
                 session.message_id[:12],
             )
             self._complete_session(previous)
+        if card_delivery is not None:
+            session.card_delivery = card_delivery
         self._sessions[session.message_id] = session
         self._track_live_card(session)  # #43：跨进程登记，网关重启时封卡（创建成功再覆盖）
         if anchor_id and anchor_id != session.message_id:
@@ -723,6 +726,7 @@ class StreamCardController(StreamingController):
         chat_type: str = "",
         anchor_id: str | None = None,
         session_key: str | None = None,
+        card_delivery: Any = None,
     ) -> str | None:
         """消息处理开始 — 创建会话 + 发占位卡片.
 
@@ -787,7 +791,8 @@ class StreamCardController(StreamingController):
             return None
         session = CardSession(message_id, chat_id, loop)
         session.synthetic = synthetic
-        self._register_session(session, anchor_id=anchor_id, session_key=session_key)
+        self._register_session(session, anchor_id=anchor_id, session_key=session_key,
+                               card_delivery=card_delivery)
         _logger.info(
             "session_created: msg=%s chat=%s anchor=%s key=%s%s",
             message_id[:12],
@@ -1048,6 +1053,7 @@ class StreamCardController(StreamingController):
         anchor_id: str | None = None,
         session_key: str | None = None,
         map_completion: bool = True,
+        card_delivery: Any = None,
     ) -> None:
         """用户发送新消息导致前一条消息被中断 — abort A + create B（幂等）.
 
@@ -1133,6 +1139,7 @@ class StreamCardController(StreamingController):
             if loop is not None and new_card_allowed:
                 reply_anchor_id = anchor_id if anchor_id and anchor_id != new_message_id else None
                 session = CardSession(new_message_id, chat_id, loop)
+                session.card_delivery = card_delivery
                 self._register_session(session, anchor_id=reply_anchor_id, session_key=session_key)
                 _logger.info(
                     "session_created: msg=%s chat=%s anchor=%s key=%s (interrupt redirect)",

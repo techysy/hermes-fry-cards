@@ -19,6 +19,26 @@ from .controller import busy_receipt_suppressed, get_controller
 
 _logger = logging.getLogger("hermes_fry_cards")
 
+# 宿主卡片投递接口版本：宿主适配器可实现 ``fry_card_delivery(event)``，
+# 返回一个 async ``(card_id: str) -> message_id`` 回调来接管本轮卡片投递
+# （首卡、拆卡新卡、合成轮次都用它，例如把卡片落回飞书话题）；返回 None
+# 表示用插件默认的 reply / 直接发。见 resolve_card_delivery。
+CARD_DELIVERY_API = 1
+
+
+def resolve_card_delivery(gateway: Any, event: Any) -> Any:
+    """本轮卡片的宿主投递回调；没有适配器或未实现时返回 None。"""
+    try:
+        source = getattr(event, "source", None)
+        getter = getattr(gateway, "_delivery_adapter_for", None)
+        adapter = getter(source) if callable(getter) else None
+        provider = getattr(adapter, "fry_card_delivery", None)
+        if callable(provider):
+            return provider(event)
+    except Exception:
+        _logger.debug("resolve_card_delivery error", exc_info=True)
+    return None
+
 # ── 群聊安全边界 ────────────────────────────────────────────────────────────
 # Opt-in via gateway.group_security_boundary.enabled (default off). When on and a reply is
 # headed to a GROUP chat (bot answering group members, not a DM), append an output-boundary note
@@ -276,6 +296,7 @@ def on_message_started(
     chat_type: str = "",
     anchor_id: str | None = None,
     session_key: str | None = None,
+    card_delivery: Any = None,
 ) -> str | None:
     """[注入点 1] 函数开头 — message.started.
 
@@ -288,6 +309,7 @@ def on_message_started(
         chat_type=chat_type,
         anchor_id=anchor_id,
         session_key=session_key,
+        card_delivery=card_delivery,
     )
     return started
 
@@ -300,6 +322,7 @@ def on_queued_followup_card_ready(
     chat_id: str,
     chat_type: str = "",
     session_key: str | None = None,
+    card_delivery: Any = None,
 ) -> str | None:
     """[注入点 1c] 续轮开始前先把该轮的卡建好，收尾钩子复用同一张（#37 重复投递修法）.
 
@@ -319,6 +342,7 @@ def on_queued_followup_card_ready(
         chat_type=chat_type,
         anchor_id=None,
         session_key=session_key,
+        card_delivery=card_delivery,
     )
     return started
 
@@ -860,6 +884,7 @@ def on_message_interrupted(
     chat_type: str = "",
     anchor_id: str | None = None,
     session_key: str | None = None,
+    card_delivery: Any = None,
 ) -> None:
     """[注入点 9] interrupt 发生 — message.interrupted."""
     ctrl.on_interrupted(
@@ -870,6 +895,7 @@ def on_message_interrupted(
         anchor_id=anchor_id,
         session_key=session_key,
         map_completion=False,
+        card_delivery=card_delivery,
     )
 
 
@@ -908,6 +934,7 @@ def on_turn_redirected(
     redirected: bool = False,
     text: str = "",
     message_id: str | None = None,
+    card_delivery: Any = None,
     **kwargs: Any,
 ) -> None:
     """[注入点 13] 忙碌提示入卡 — 重定向时换卡，其余模式并入当前卡（#43）.
@@ -938,6 +965,7 @@ def on_turn_redirected(
                 anchor_id=anchor_id,
                 session_key=session_key,
                 map_completion=True,
+                card_delivery=card_delivery,
             )
             if text.strip():
                 ctrl.on_redirected_notice(text=text, message_id=new_msg, session_key=session_key)
